@@ -36,6 +36,12 @@
           }
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "7a122adc-074e-40b2-9986-d1f58ef82b8b"
+      }
+    },
+    "owner": "pipraniarman058"
   }
 }
