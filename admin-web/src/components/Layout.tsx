@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   CreditCard,
   BarChart3,
+  Award,
   LogOut,
   Menu,
   X,
@@ -18,6 +19,7 @@ const navItems = [
   { to: '/retailers', label: 'Retailers & Approval', icon: Users },
   { to: '/products', label: 'Products & Categories', icon: Package },
   { to: '/orders', label: 'Wholesale Orders', icon: ShoppingBag },
+  { to: '/schemes', label: 'Target Schemes', icon: Award },
   { to: '/payments-credit', label: 'Payments & Udhaar', icon: CreditCard },
   { to: '/reports', label: 'Reports & Analytics', icon: BarChart3 },
 ];

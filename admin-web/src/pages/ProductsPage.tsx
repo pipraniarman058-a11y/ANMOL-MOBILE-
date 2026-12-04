@@ -173,10 +173,33 @@ export function ProductsPage() {
         body: JSON.stringify(newCategory),
       });
       setNewCategory({ name: '', description: '' });
-      setCategoryModalOpen(false);
       await loadAll();
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to create category');
+    }
+  }
+
+  async function renameCategory(c: Category) {
+    const nextName = window.prompt('Edit category name:', c.name);
+    if (!nextName || !nextName.trim()) return;
+    try {
+      await apiRequest(`/api/admin/categories/${c._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: nextName.trim() }),
+      });
+      await loadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to update category');
+    }
+  }
+
+  async function removeCategory(c: Category) {
+    if (!window.confirm(`Delete category "${c.name}"?`)) return;
+    try {
+      await apiRequest(`/api/admin/categories/${c._id}`, { method: 'DELETE' });
+      await loadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Cannot delete category');
     }
   }
 
@@ -191,7 +214,7 @@ export function ProductsPage() {
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
           <button className="btn btn-outline" onClick={() => setCategoryModalOpen(true)}>
-            + New Category
+            Manage Categories
           </button>
           <button className="btn btn-primary" onClick={openCreate}>
             <Plus size={16} />
@@ -520,11 +543,11 @@ export function ProductsPage() {
 
       {categoryModalOpen && (
         <div className="modal-backdrop">
-          <div className="modal-card" style={{ maxWidth: 460 }}>
-            <h2 style={{ fontSize: 19, fontWeight: 800, marginBottom: 14 }}>Add Category</h2>
-            <form onSubmit={createCategory} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="modal-card" style={{ maxWidth: 540 }}>
+            <h2 style={{ fontSize: 19, fontWeight: 800, marginBottom: 14 }}>Manage Categories</h2>
+            <form onSubmit={createCategory} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
               <div className="form-field">
-                <label className="form-label">Category Name</label>
+                <label className="form-label">New Category Name</label>
                 <input
                   required
                   className="input"
@@ -543,19 +566,44 @@ export function ProductsPage() {
                   }
                 />
               </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button
-                  type="button"
-                  className="btn btn-outline"
-                  onClick={() => setCategoryModalOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary">
-                  Create Category
-                </button>
-              </div>
+              <button type="submit" className="btn btn-primary">
+                + Add Category
+              </button>
             </form>
+
+            <div className="table-wrap" style={{ maxHeight: 260, overflowY: 'auto' }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>Category</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {categories.map((c) => (
+                    <tr key={c._id}>
+                      <td style={{ fontWeight: 700 }}>{c.name}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="btn btn-outline btn-sm" onClick={() => renameCategory(c)}>
+                            Edit
+                          </button>
+                          <button className="btn btn-danger btn-sm" onClick={() => removeCategory(c)}>
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+              <button className="btn btn-outline" onClick={() => setCategoryModalOpen(false)}>
+                Close
+              </button>
+            </div>
           </div>
         </div>
       )}

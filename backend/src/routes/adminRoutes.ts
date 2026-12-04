@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { authenticate, AuthenticatedRequest, requireAdmin } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { uploadMiddleware } from '../middleware/upload';
-import { emitCategoryUpdated } from '../config/socket';
+import { emitCategoryUpdated, emitSchemeUpdated } from '../config/socket';
+import { Scheme } from '../models/Scheme';
 import {
   createProductService,
   deleteProductImageService,
@@ -382,27 +383,51 @@ router.post(
   }
 );
 
-router.patch(
-  '/categories/:id',
-  validateBody(categorySchema.partial()),
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    try {
-      const update: Record<string, unknown> = { ...req.body };
-      if (req.body.name) update.slug = slugify(req.body.name);
-      const category = await Category.findByIdAndUpdate(req.params.id, update, {
-        new: true,
-        runValidators: true,
-      });
-      if (!category) {
-        throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
-      }
-      emitCategoryUpdated(category.toObject());
-      res.json({ success: true, data: { category } });
-    } catch (err) {
-      next(err);
+const updateCategoryHandler = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const update: Record<string, unknown> = { ...req.body };
+    if (req.body.name) update.slug = slugify(req.body.name);
+    const category = await Category.findByIdAndUpdate(req.params.id, update, {
+      new: true,
+      runValidators: true,
+    });
+    if (!category) {
+      throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
     }
+    emitCategoryUpdated(category.toObject());
+    res.json({ success: true, data: { category } });
+  } catch (err) {
+    next(err);
   }
-);
+};
+
+router.patch('/categories/:id', validateBody(categorySchema.partial()), updateCategoryHandler);
+router.put('/categories/:id', validateBody(categorySchema.partial()), updateCategoryHandler);
+
+router.delete('/categories/:id', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const productsCount = await Product.countDocuments({ category: req.params.id });
+    if (productsCount > 0) {
+      throw new AppError(
+        `Cannot delete category with ${productsCount} linked products. Reassign or delete those products first.`,
+        400,
+        'CATEGORY_HAS_PRODUCTS'
+      );
+    }
+    const category = await Category.findByIdAndDelete(req.params.id);
+    if (!category) {
+      throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
+    }
+    emitCategoryUpdated({ _id: req.params.id, deleted: true });
+    res.json({ success: true, message: 'Category deleted' });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // 5. Products CRUD + Image Uploads
 router.get('/products', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -585,7 +610,92 @@ router.post(
   }
 );
 
-// 8. Audit Logs
+// 8. Schemes Management
+const schemeSchema = z.object({
+  title: z.string().trim().min(3).max(140),
+  description: z.string().trim().min(5).max(600),
+  badge: z.string().trim().max(40).default('WHOLESALE BONUS'),
+  startDate: z.string().min(4),
+  endDate: z.string().min(4),
+  targetQty: z.coerce.number().int().min(1),
+  rewardTitle: z.string().trim().min(2).max(140),
+  rewardDescription: z.string().trim().min(2).max(400),
+  applicableCategory: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
+  isActive: z.boolean().default(true),
+});
+
+router.get('/schemes', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const schemes = await Scheme.find()
+      .populate('applicableCategory', 'name slug')
+      .sort({ createdAt: -1 });
+    res.json({ success: true, data: { schemes } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post(
+  '/schemes',
+  validateBody(schemeSchema),
+  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    try {
+      const scheme = await Scheme.create({
+        ...req.body,
+        startDate: new Date(req.body.startDate),
+        endDate: new Date(req.body.endDate),
+        applicableCategory: req.body.applicableCategory || null,
+        createdBy: req.admin!._id,
+      });
+      const populated = await scheme.populate('applicableCategory', 'name slug');
+      emitSchemeUpdated(populated.toObject());
+      res.status(201).json({ success: true, data: { scheme: populated } });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+const updateSchemeHandler = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const updates: Record<string, unknown> = { ...req.body };
+    if (req.body.startDate) updates.startDate = new Date(req.body.startDate);
+    if (req.body.endDate) updates.endDate = new Date(req.body.endDate);
+    const scheme = await Scheme.findByIdAndUpdate(req.params.id, updates, {
+      new: true,
+      runValidators: true,
+    }).populate('applicableCategory', 'name slug');
+    if (!scheme) {
+      throw new AppError('Scheme not found', 404, 'SCHEME_NOT_FOUND');
+    }
+    emitSchemeUpdated(scheme.toObject());
+    res.json({ success: true, data: { scheme } });
+  } catch (err) {
+    next(err);
+  }
+};
+
+router.patch('/schemes/:id', validateBody(schemeSchema.partial()), updateSchemeHandler);
+router.put('/schemes/:id', validateBody(schemeSchema.partial()), updateSchemeHandler);
+
+router.delete('/schemes/:id', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const scheme = await Scheme.findByIdAndDelete(req.params.id);
+    if (!scheme) {
+      throw new AppError('Scheme not found', 404, 'SCHEME_NOT_FOUND');
+    }
+    emitSchemeUpdated({ _id: req.params.id, deleted: true });
+    res.json({ success: true, message: 'Scheme deleted' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 9. Audit Logs
 router.get('/audit-logs', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
     const logs = await AuditLog.find().sort({ createdAt: -1 }).limit(100);

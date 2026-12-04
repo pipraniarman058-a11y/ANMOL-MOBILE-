@@ -174,3 +174,22 @@ export interface Banner {
   targetCategorySlug?: string;
   targetScreen?: string;
 }
+
+export interface RetailerScheme {
+  _id: string;
+  title: string;
+  description: string;
+  badge: string;
+  startDate: string;
+  endDate: string;
+  targetQty: number;
+  achievedQty: number;
+  remainingQty: number;
+  progressPct: number;
+  rewardTitle: string;
+  rewardDescription: string;
+  applicableCategory?: { _id: string; name: string; slug: string } | null;
+  isActive: boolean;
+  bucket: 'CURRENT' | 'HISTORY';
+  statusLabel: 'ACTIVE' | 'COMPLETED' | 'EXPIRED' | 'UPCOMING';
+}

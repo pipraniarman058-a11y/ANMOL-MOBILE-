@@ -9,6 +9,7 @@ import { ProductsPage } from './pages/ProductsPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { PaymentsCreditPage } from './pages/PaymentsCreditPage';
 import { ReportsPage } from './pages/ReportsPage';
+import { SchemesPage } from './pages/SchemesPage';
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -36,6 +37,7 @@ export function App() {
             <Route path="retailers" element={<RetailersPage />} />
             <Route path="products" element={<ProductsPage />} />
             <Route path="orders" element={<OrdersPage />} />
+            <Route path="schemes" element={<SchemesPage />} />
             <Route path="payments-credit" element={<PaymentsCreditPage />} />
             <Route path="reports" element={<ReportsPage />} />
           </Route>

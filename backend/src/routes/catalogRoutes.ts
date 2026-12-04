@@ -8,6 +8,10 @@ import {
 import { validateQuery } from '../middleware/validate';
 import { Category } from '../models/Category';
 import { Product } from '../models/Product';
+import { Order } from '../models/Order';
+import { Scheme } from '../models/Scheme';
+import { getRetailerSchemesWithProgress } from '../services/schemeService';
+import { buildWholesaleCatalogPdf } from '../utils/pdfCatalog';
 import { AppError } from '../utils/errors';
 
 const router = Router();
@@ -33,17 +37,37 @@ const productQuerySchema = z.object({
 
 router.get('/home', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    const [categories, featuredProducts, latestProducts] = await Promise.all([
-      Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }),
-      Product.find({ isActive: true, isFeatured: true })
+    const [categories, featuredProducts, latestProducts, topAgg, activeSchemesCount] =
+      await Promise.all([
+        Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }),
+        Product.find({ isActive: true, isFeatured: true })
+          .populate('category', 'name slug')
+          .sort({ updatedAt: -1 })
+          .limit(10),
+        Product.find({ isActive: true })
+          .populate('category', 'name slug')
+          .sort({ createdAt: -1 })
+          .limit(10),
+        Order.aggregate([
+          { $match: { orderStatus: { $ne: 'CANCELLED' } } },
+          { $unwind: '$items' },
+          { $group: { _id: '$items.product', unitsSold: { $sum: '$items.quantity' } } },
+          { $sort: { unitsSold: -1 } },
+          { $limit: 10 },
+        ]),
+        Scheme.countDocuments({ isActive: true, endDate: { $gte: new Date() } }),
+      ]);
+
+    const topIds = topAgg.map((t) => t._id);
+    let topSellingProducts = topIds.length
+      ? await Product.find({ _id: { $in: topIds }, isActive: true }).populate('category', 'name slug')
+      : [];
+    if (topSellingProducts.length < 4) {
+      topSellingProducts = await Product.find({ isActive: true })
         .populate('category', 'name slug')
-        .sort({ updatedAt: -1 })
-        .limit(10),
-      Product.find({ isActive: true })
-        .populate('category', 'name slug')
-        .sort({ createdAt: -1 })
-        .limit(10),
-    ]);
+        .sort({ stock: -1, wholesalePrice: 1 })
+        .limit(8);
+    }
 
     const banners = [
       {
@@ -51,24 +75,24 @@ router.get('/home', async (_req: AuthenticatedRequest, res: Response, next: Next
         title: 'ANMOL MOBILE WHOLESALE FEST',
         subtitle: 'Extra margins on 33W GaN Chargers & 11D Tempered Glass Boxes',
         badge: 'DIRECT FACTORY RATES',
-        accentColor: '#FF6B1A',
+        accentColor: '#FF5722',
         targetCategorySlug: 'chargers',
       },
       {
         id: 'banner-2',
-        title: 'UDHAAR CREDIT FOR VERIFIED SHOPS',
-        subtitle: 'Stock up fast-moving accessories with flexible payment due dates',
-        badge: 'B2B CREDIT LINE',
+        title: 'TARGET SCHEMES & FREE REWARDS',
+        subtitle: 'Hit monthly bulk targets to unlock credit notes & bonus speakers',
+        badge: `${activeSchemesCount} ACTIVE SCHEMES`,
         accentColor: '#0B1F3A',
-        targetScreen: 'Credit',
+        targetScreen: 'Schemes',
       },
       {
         id: 'banner-3',
-        title: 'FAST-MOVING AUDIO & NECKBANDS',
-        subtitle: '48H Battery Neckbands & 10W RGB Speakers ready to dispatch',
-        badge: 'MOQ FROM 4 PCS',
+        title: 'AUDIO, EARBUDS & NECKBANDS',
+        subtitle: 'ENC Earbuds & 48H Battery Neckbands ready for same-day dispatch',
+        badge: 'MOQ FROM 3 PCS',
         accentColor: '#1E3A8A',
-        targetCategorySlug: 'neckbands',
+        targetCategorySlug: 'earbuds',
       },
     ];
 
@@ -79,8 +103,39 @@ router.get('/home', async (_req: AuthenticatedRequest, res: Response, next: Next
         categories,
         featuredProducts,
         latestProducts,
+        newLaunchingProducts: latestProducts,
+        topSellingProducts,
+        activeSchemesCount,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/schemes', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const data = await getRetailerSchemesWithProgress(req.retailer!._id);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/pdf', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const products = await Product.find({ isActive: true })
+      .populate('category', 'name')
+      .sort({ name: 1 })
+      .limit(200);
+
+    const pdfBuffer = buildWholesaleCatalogPdf(products);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="ANMOL-MOBILE-Wholesale-Catalog.pdf"'
+    );
+    res.send(pdfBuffer);
   } catch (err) {
     next(err);
   }

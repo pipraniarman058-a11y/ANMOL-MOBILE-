@@ -2,14 +2,20 @@ import bcrypt from 'bcryptjs';
 import { Admin } from '../models/Admin';
 import { Category } from '../models/Category';
 import { Product } from '../models/Product';
-import { INITIAL_CATEGORIES, SAMPLE_PRODUCTS } from './seedData';
+import { Scheme } from '../models/Scheme';
+import { INITIAL_CATEGORIES, SAMPLE_PRODUCTS, SAMPLE_SCHEMES } from './seedData';
 import { slugify } from '../utils/jwt';
 
 export async function seedDatabase(params: {
   adminName: string;
   adminEmail: string;
   adminPassword: string;
-}): Promise<{ categoriesCount: number; productsCreated: number; adminCreated: boolean }> {
+}): Promise<{
+  categoriesCount: number;
+  productsCreated: number;
+  schemesCreated: number;
+  adminCreated: boolean;
+}> {
   if (!params.adminEmail || !params.adminPassword) {
     throw new Error('Admin email and password are required for seeding.');
   }
@@ -71,9 +77,30 @@ export async function seedDatabase(params: {
     }
   }
 
+  let schemesCreated = 0;
+  const existingSchemesCount = await Scheme.countDocuments();
+  if (existingSchemesCount === 0) {
+    const now = Date.now();
+    for (const s of SAMPLE_SCHEMES) {
+      await Scheme.create({
+        title: s.title,
+        description: s.description,
+        badge: s.badge,
+        startDate: new Date(now + s.daysOffsetStart * 86400000),
+        endDate: new Date(now + s.daysOffsetEnd * 86400000),
+        targetQty: s.targetQty,
+        rewardTitle: s.rewardTitle,
+        rewardDescription: s.rewardDescription,
+        isActive: s.isActive,
+      });
+      schemesCreated++;
+    }
+  }
+
   return {
     categoriesCount: categoryMap.size,
     productsCreated,
+    schemesCreated,
     adminCreated,
   };
 }

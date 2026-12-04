@@ -29,13 +29,15 @@ const SORTS = [
 
 export function ProductListScreen({ route, navigation }: { route: any; navigation: any }) {
   const initialSlug = route?.params?.categorySlug || '';
+  const initialSearch = route?.params?.initialSearch || '';
+  const featuredOnly = Boolean(route?.params?.featuredOnly);
   const { addToCart } = useCart();
   const { subscribeProducts } = useSocket();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialSlug);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialSearch);
   const [sort, setSort] = useState('newest');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -44,17 +46,21 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
     if (route?.params?.categorySlug !== undefined) {
       setSelectedCategory(route.params.categorySlug || '');
     }
-  }, [route?.params?.categorySlug]);
+    if (route?.params?.initialSearch !== undefined) {
+      setSearch(route.params.initialSearch || '');
+    }
+  }, [route?.params?.categorySlug, route?.params?.initialSearch]);
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
       const qs = new URLSearchParams();
       if (selectedCategory) qs.set('category', selectedCategory);
+      if (featuredOnly) qs.set('featured', 'true');
       if (search.trim()) qs.set('search', search.trim());
       if (inStockOnly) qs.set('inStock', 'true');
       qs.set('sort', sort);
-      qs.set('limit', '40');
+      qs.set('limit', '50');
 
       const [prodRes, catRes] = await Promise.all([
         apiRequest<{ products: Product[] }>(`/api/catalog/products?${qs.toString()}`),
@@ -70,7 +76,7 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
     } finally {
       setLoading(false);
     }
-  }, [selectedCategory, search, sort, inStockOnly]);
+  }, [selectedCategory, featuredOnly, search, sort, inStockOnly]);
 
   useFocusEffect(
     useCallback(() => {

@@ -30,6 +30,9 @@ export function ProductsScreen() {
   const [refreshing, setRefreshing] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [catModalOpen, setCatModalOpen] = useState(false);
+  const [catNameInput, setCatNameInput] = useState('');
+  const [editingCat, setEditingCat] = useState<Category | null>(null);
   const [editing, setEditing] = useState<Product | null>(null);
   const [selectedImages, setSelectedImages] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [form, setForm] = useState({
@@ -273,10 +276,22 @@ export function ProductsScreen() {
       <View style={styles.header}>
         <View style={styles.rowBetween}>
           <Text style={styles.title}>Catalog & Stock</Text>
-          <TouchableOpacity style={styles.addBtn} onPress={openAdd}>
-            <Ionicons name="add" size={18} color={COLORS.white} />
-            <Text style={{ color: COLORS.white, fontWeight: '800', fontSize: 13 }}>Add SKU</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <TouchableOpacity
+              style={[styles.addBtn, { backgroundColor: 'rgba(255,255,255,0.16)' }]}
+              onPress={() => {
+                setEditingCat(null);
+                setCatNameInput('');
+                setCatModalOpen(true);
+              }}
+            >
+              <Text style={{ color: COLORS.white, fontWeight: '800', fontSize: 12 }}>Categories</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.addBtn} onPress={openAdd}>
+              <Ionicons name="add" size={18} color={COLORS.white} />
+              <Text style={{ color: COLORS.white, fontWeight: '800', fontSize: 13 }}>Add SKU</Text>
+            </TouchableOpacity>
+          </View>
         </View>
         <TextInput
           style={styles.searchInput}
@@ -553,6 +568,96 @@ export function ProductsScreen() {
               </TouchableOpacity>
             </View>
           </ScrollView>
+        </View>
+      </Modal>
+
+      {/* Category Manager Modal (Add / Edit / Delete) */}
+      <Modal visible={catModalOpen} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { maxHeight: '85%' }]}>
+            <Text style={styles.modalTitle}>Manage Categories</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput
+                style={[styles.input, { flex: 1 }]}
+                placeholder={editingCat ? 'Rename category...' : 'New category name...'}
+                value={catNameInput}
+                onChangeText={setCatNameInput}
+              />
+              <TouchableOpacity
+                style={[styles.addBtn, { paddingHorizontal: 14 }]}
+                onPress={async () => {
+                  if (!catNameInput.trim()) return;
+                  try {
+                    if (editingCat) {
+                      await apiRequest(`/api/admin/categories/${editingCat._id}`, {
+                        method: 'PUT',
+                        body: JSON.stringify({ name: catNameInput.trim() }),
+                      });
+                    } else {
+                      await apiRequest('/api/admin/categories', {
+                        method: 'POST',
+                        body: JSON.stringify({ name: catNameInput.trim() }),
+                      });
+                    }
+                    setEditingCat(null);
+                    setCatNameInput('');
+                    await loadAll();
+                  } catch (err) {
+                    Alert.alert('Category Error', err instanceof Error ? err.message : 'Failed');
+                  }
+                }}
+              >
+                <Text style={{ color: COLORS.white, fontWeight: '800' }}>
+                  {editingCat ? 'Save' : 'Add'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ marginTop: 8 }}>
+              {categories.map((c) => (
+                <View
+                  key={c._id}
+                  style={[
+                    styles.rowBetween,
+                    { paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: COLORS.border },
+                  ]}
+                >
+                  <Text style={{ fontWeight: '700', color: COLORS.navy, flex: 1 }}>{c.name}</Text>
+                  <View style={{ flexDirection: 'row', gap: 6 }}>
+                    <TouchableOpacity
+                      style={[styles.miniBtn, { backgroundColor: COLORS.navy }]}
+                      onPress={() => {
+                        setEditingCat(c);
+                        setCatNameInput(c.name);
+                      }}
+                    >
+                      <Text style={styles.miniBtnText}>Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.miniBtn, { backgroundColor: COLORS.danger }]}
+                      onPress={async () => {
+                        try {
+                          await apiRequest(`/api/admin/categories/${c._id}`, { method: 'DELETE' });
+                          await loadAll();
+                        } catch (err) {
+                          Alert.alert('Cannot Delete', err instanceof Error ? err.message : 'Error');
+                        }
+                      }}
+                    >
+                      <Text style={styles.miniBtnText}>Delete</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.mBtn, { backgroundColor: '#E2E8F0', flex: 0, marginTop: 8 }]}
+              onPress={() => setCatModalOpen(false)}
+            >
+              <Text style={{ fontWeight: '700' }}>Close</Text>
+            </TouchableOpacity>
+          </View>
         </View>
       </Modal>
     </View>

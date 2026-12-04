@@ -60,7 +60,7 @@ export function CartScreen({ navigation }: { navigation: any }) {
           </Text>
           <TouchableOpacity
             style={styles.browseBtn}
-            onPress={() => navigation.navigate('MainTabs', { screen: 'Catalog' })}
+            onPress={() => navigation.navigate('MainTabs', { screen: 'Category' })}
           >
             <Text style={styles.browseBtnText}>Browse Catalog</Text>
           </TouchableOpacity>

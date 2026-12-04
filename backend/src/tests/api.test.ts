@@ -575,4 +575,85 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
     approvedSocket.disconnect();
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   });
+
+  it('supports Category CRUD, PDF catalog download, and Retailer Schemes progress tracking', async () => {
+    const { product } = await seedTestAdminAndCatalog();
+    const adminToken = await loginAdmin();
+    const pending = await registerAndVerifyRetailer('9888889999');
+
+    // Unapproved retailer cannot download wholesale PDF catalog
+    const blockedPdf = await request(app)
+      .get('/api/catalog/pdf')
+      .set('Authorization', `Bearer ${pending.accessToken}`);
+    expect(blockedPdf.status).toBe(403);
+
+    await request(app)
+      .patch(`/api/admin/retailers/${pending.retailer._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'APPROVED' });
+
+    // Category create, rename, delete
+    const catCreate = await request(app)
+      .post('/api/admin/categories')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Car Chargers', description: 'Fast car chargers' });
+    expect(catCreate.status).toBe(201);
+    const catId = catCreate.body.data.category._id as string;
+
+    const catUpdate = await request(app)
+      .put(`/api/admin/categories/${catId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ name: 'Fast Car Chargers' });
+    expect(catUpdate.status).toBe(200);
+    expect(catUpdate.body.data.category.name).toBe('Fast Car Chargers');
+
+    const catDelete = await request(app)
+      .delete(`/api/admin/categories/${catId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(catDelete.status).toBe(200);
+
+    // Admin creates a target scheme (50 pcs target)
+    const schemeRes = await request(app)
+      .post('/api/admin/schemes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Charger Target 50',
+        description: 'Order 50 units',
+        badge: 'ACTIVE',
+        startDate: new Date(Date.now() - 86400000).toISOString(),
+        endDate: new Date(Date.now() + 7 * 86400000).toISOString(),
+        targetQty: 50,
+        rewardTitle: 'Free 33W Charger',
+        rewardDescription: 'Added to next dispatch',
+        isActive: true,
+      });
+    expect(schemeRes.status).toBe(201);
+
+    // Retailer orders 20 units -> achievedQty = 20, remainingQty = 30, progressPct = 40
+    await request(app)
+      .post('/api/cart/items')
+      .set('Authorization', `Bearer ${pending.accessToken}`)
+      .send({ productId: product._id.toString(), quantity: 20 });
+
+    await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${pending.accessToken}`)
+      .send({ addressId: pending.retailer.defaultAddress, paymentMethod: 'CASH' });
+
+    const retailerSchemes = await request(app)
+      .get('/api/catalog/schemes')
+      .set('Authorization', `Bearer ${pending.accessToken}`);
+    expect(retailerSchemes.status).toBe(200);
+    expect(retailerSchemes.body.data.currentSchemes[0].achievedQty).toBe(20);
+    expect(retailerSchemes.body.data.currentSchemes[0].remainingQty).toBe(30);
+    expect(retailerSchemes.body.data.currentSchemes[0].progressPct).toBe(40);
+
+    // Approved retailer downloads valid PDF catalog
+    const pdfRes = await request(app)
+      .get('/api/catalog/pdf')
+      .set('Authorization', `Bearer ${pending.accessToken}`);
+    expect(pdfRes.status).toBe(200);
+    expect(pdfRes.headers['content-type']).toContain('application/pdf');
+    expect(pdfRes.text || Buffer.from(pdfRes.body).toString('utf8')).toContain('%PDF-1.4');
+  });
 });

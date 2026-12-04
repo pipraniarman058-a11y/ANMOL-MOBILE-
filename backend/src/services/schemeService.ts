@@ -1,0 +1,122 @@
+import { Types } from 'mongoose';
+import { Scheme } from '../models/Scheme';
+import { Order } from '../models/Order';
+import { Product } from '../models/Product';
+
+export interface RetailerSchemeView {
+  _id: string;
+  title: string;
+  description: string;
+  badge: string;
+  startDate: Date;
+  endDate: Date;
+  targetQty: number;
+  achievedQty: number;
+  remainingQty: number;
+  progressPct: number;
+  rewardTitle: string;
+  rewardDescription: string;
+  applicableCategory: unknown;
+  isActive: boolean;
+  bucket: 'CURRENT' | 'HISTORY';
+  statusLabel: 'ACTIVE' | 'COMPLETED' | 'EXPIRED' | 'UPCOMING';
+}
+
+export async function getRetailerSchemesWithProgress(
+  retailerId: string | Types.ObjectId
+): Promise<{ currentSchemes: RetailerSchemeView[]; schemeHistory: RetailerSchemeView[] }> {
+  const schemes = await Scheme.find()
+    .populate('applicableCategory', 'name slug')
+    .sort({ endDate: -1, createdAt: -1 });
+
+  if (schemes.length === 0) {
+    return { currentSchemes: [], schemeHistory: [] };
+  }
+
+  const orders = await Order.find({
+    retailer: retailerId,
+    orderStatus: { $ne: 'CANCELLED' },
+  }).select('items createdAt');
+
+  // Pre-fetch product -> category map when any scheme filters by category
+  const hasCategoryFiltered = schemes.some((s) => Boolean(s.applicableCategory));
+  const productCategoryMap = new Map<string, string>();
+  if (hasCategoryFiltered) {
+    const prodIds = new Set<string>();
+    for (const ord of orders) {
+      for (const item of ord.items) {
+        prodIds.add(item.product.toString());
+      }
+    }
+    const prods = await Product.find({ _id: { $in: Array.from(prodIds) } }).select('category');
+    for (const p of prods) {
+      productCategoryMap.set(p._id.toString(), p.category.toString());
+    }
+  }
+
+  const now = Date.now();
+  const currentSchemes: RetailerSchemeView[] = [];
+  const schemeHistory: RetailerSchemeView[] = [];
+
+  for (const s of schemes) {
+    const startMs = new Date(s.startDate).getTime();
+    const endMs = new Date(s.endDate).getTime();
+    const catId = s.applicableCategory
+      ? ((s.applicableCategory as unknown as { _id?: Types.ObjectId })._id || s.applicableCategory).toString()
+      : null;
+
+    let achievedQty = 0;
+    for (const ord of orders) {
+      const ordMs = new Date(ord.createdAt).getTime();
+      if (ordMs < startMs || ordMs > endMs) continue;
+      for (const item of ord.items) {
+        if (catId && productCategoryMap.get(item.product.toString()) !== catId) {
+          continue;
+        }
+        achievedQty += item.quantity;
+      }
+    }
+
+    const remainingQty = Math.max(0, s.targetQty - achievedQty);
+    const progressPct = Math.min(100, Math.round((achievedQty / s.targetQty) * 100));
+
+    let statusLabel: RetailerSchemeView['statusLabel'] = 'ACTIVE';
+    if (!s.isActive || now > endMs) {
+      statusLabel = achievedQty >= s.targetQty ? 'COMPLETED' : 'EXPIRED';
+    } else if (now < startMs) {
+      statusLabel = 'UPCOMING';
+    } else if (achievedQty >= s.targetQty) {
+      statusLabel = 'COMPLETED';
+    }
+
+    const bucket: 'CURRENT' | 'HISTORY' =
+      s.isActive && now <= endMs ? 'CURRENT' : 'HISTORY';
+
+    const view: RetailerSchemeView = {
+      _id: s._id.toString(),
+      title: s.title,
+      description: s.description,
+      badge: s.badge,
+      startDate: s.startDate,
+      endDate: s.endDate,
+      targetQty: s.targetQty,
+      achievedQty,
+      remainingQty,
+      progressPct,
+      rewardTitle: s.rewardTitle,
+      rewardDescription: s.rewardDescription,
+      applicableCategory: s.applicableCategory ?? null,
+      isActive: s.isActive,
+      bucket,
+      statusLabel,
+    };
+
+    if (bucket === 'CURRENT') {
+      currentSchemes.push(view);
+    } else {
+      schemeHistory.push(view);
+    }
+  }
+
+  return { currentSchemes, schemeHistory };
+}

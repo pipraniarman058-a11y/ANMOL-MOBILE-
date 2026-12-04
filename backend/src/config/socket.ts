@@ -92,3 +92,8 @@ export function emitCategoryUpdated(category: unknown): void {
   if (!io) return;
   io.to('approved-retailers').to('admins').emit('category:updated', { category });
 }
+
+export function emitSchemeUpdated(scheme: unknown): void {
+  if (!io) return;
+  io.to('approved-retailers').to('admins').emit('scheme:updated', { scheme });
+}

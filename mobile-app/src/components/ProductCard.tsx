@@ -10,9 +10,10 @@ interface Props {
   onPress: () => void;
   onQuickAdd?: () => void;
   compact?: boolean;
+  badgeText?: string;
 }
 
-export function ProductCard({ product, onPress, onQuickAdd, compact }: Props) {
+export function ProductCard({ product, onPress, onQuickAdd, compact, badgeText }: Props) {
   const imageUri = resolveImageUrl(product.images?.[0]?.url);
   const marginPct =
     product.mrp > product.wholesalePrice
@@ -22,7 +23,7 @@ export function ProductCard({ product, onPress, onQuickAdd, compact }: Props) {
 
   return (
     <TouchableOpacity
-      activeOpacity={0.85}
+      activeOpacity={0.86}
       onPress={onPress}
       style={[styles.card, compact && styles.compactCard]}
     >
@@ -31,22 +32,36 @@ export function ProductCard({ product, onPress, onQuickAdd, compact }: Props) {
           <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
         ) : (
           <View style={styles.placeholderBox}>
-            <Ionicons name="phone-portrait-outline" size={34} color={COLORS.navy} />
+            <Ionicons name="phone-portrait-outline" size={32} color={COLORS.navy} />
             <Text style={styles.placeholderBrand}>{product.brand}</Text>
           </View>
         )}
 
-        {marginPct > 0 && (
+        {badgeText ? (
+          <View style={[styles.marginBadge, { backgroundColor: COLORS.orange }]}>
+            <Text style={styles.marginBadgeText}>{badgeText}</Text>
+          </View>
+        ) : marginPct > 0 ? (
           <View style={styles.marginBadge}>
-            <Text style={styles.marginBadgeText}>{marginPct}% MARGIN</Text>
+            <Text style={styles.marginBadgeText}>{marginPct}% OFF MRP</Text>
           </View>
-        )}
+        ) : null}
 
-        {outOfStock && (
-          <View style={styles.oosOverlay}>
-            <Text style={styles.oosText}>OUT OF STOCK</Text>
-          </View>
-        )}
+        <View
+          style={[
+            styles.stockChip,
+            { backgroundColor: outOfStock ? COLORS.dangerSoft : COLORS.successSoft },
+          ]}
+        >
+          <Text
+            style={[
+              styles.stockChipText,
+              { color: outOfStock ? COLORS.danger : COLORS.success },
+            ]}
+          >
+            {outOfStock ? 'OUT OF STOCK' : `Stock: ${product.stock}`}
+          </Text>
+        </View>
       </View>
 
       <View style={styles.body}>
@@ -59,23 +74,25 @@ export function ProductCard({ product, onPress, onQuickAdd, compact }: Props) {
 
         <View style={styles.priceRow}>
           <Text style={styles.wholesalePrice}>₹{product.wholesalePrice}</Text>
-          <Text style={styles.mrp}>MRP ₹{product.mrp}</Text>
+          <Text style={styles.mrp}>₹{product.mrp}</Text>
         </View>
 
-        <View style={styles.footerRow}>
-          <View style={styles.moqPill}>
-            <Text style={styles.moqText}>
-              MOQ: {product.minOrderQty} {product.unit}
+        <Text style={styles.moqLine}>
+          MOQ: {product.minOrderQty} {product.unit}
+        </Text>
+
+        {onQuickAdd && (
+          <TouchableOpacity
+            style={[styles.addBtn, outOfStock && styles.addBtnDisabled]}
+            disabled={outOfStock}
+            onPress={onQuickAdd}
+          >
+            <Ionicons name="cart-outline" size={14} color={COLORS.white} />
+            <Text style={styles.addBtnText}>
+              {outOfStock ? 'Unavailable' : 'Add to Cart'}
             </Text>
-          </View>
-
-          {onQuickAdd && !outOfStock && (
-            <TouchableOpacity style={styles.addBtn} onPress={onQuickAdd}>
-              <Ionicons name="add" size={16} color={COLORS.white} />
-              <Text style={styles.addBtnText}>Add</Text>
-            </TouchableOpacity>
-          )}
-        </View>
+          </TouchableOpacity>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -96,19 +113,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   compactCard: {
-    width: 185,
+    width: 176,
     flex: 0,
     marginRight: 12,
   },
   imageBox: {
-    height: 132,
+    height: 126,
     backgroundColor: '#F1F5F9',
     position: 'relative',
   },
-  image: {
-    width: '100%',
-    height: '100%',
-  },
+  image: { width: '100%', height: '100%' },
   placeholderBox: {
     flex: 1,
     alignItems: 'center',
@@ -124,89 +138,40 @@ const styles = StyleSheet.create({
   },
   marginBadge: {
     position: 'absolute',
-    top: 8,
-    left: 8,
+    top: 7,
+    left: 7,
     backgroundColor: COLORS.navy,
     paddingHorizontal: 7,
     paddingVertical: 3,
     borderRadius: 6,
   },
-  marginBadgeText: {
-    color: COLORS.white,
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  oosOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15,23,42,0.62)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  oosText: {
-    color: COLORS.white,
-    fontWeight: '800',
-    fontSize: 11,
-  },
-  body: {
-    padding: 10,
-    gap: 4,
-  },
-  brand: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.textMuted,
-  },
-  name: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: COLORS.text,
-    minHeight: 34,
-  },
-  priceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    marginTop: 2,
-  },
-  wholesalePrice: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: COLORS.navy,
-  },
-  mrp: {
-    fontSize: 11,
-    color: COLORS.textMuted,
-    textDecorationLine: 'line-through',
-  },
-  footerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-  },
-  moqPill: {
-    backgroundColor: COLORS.orangeSoft,
+  marginBadgeText: { color: COLORS.white, fontSize: 9, fontWeight: '800' },
+  stockChip: {
+    position: 'absolute',
+    bottom: 6,
+    right: 6,
     paddingHorizontal: 7,
-    paddingVertical: 3,
+    paddingVertical: 2,
     borderRadius: 6,
   },
-  moqText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: COLORS.orangeDark,
-  },
+  stockChipText: { fontSize: 9, fontWeight: '800' },
+  body: { padding: 10, gap: 4 },
+  brand: { fontSize: 10, fontWeight: '700', color: COLORS.textMuted },
+  name: { fontSize: 13, fontWeight: '700', color: COLORS.text, minHeight: 34 },
+  priceRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginTop: 2 },
+  wholesalePrice: { fontSize: 17, fontWeight: '900', color: COLORS.navy },
+  mrp: { fontSize: 11, color: COLORS.textMuted, textDecorationLine: 'line-through' },
+  moqLine: { fontSize: 10, fontWeight: '700', color: COLORS.orangeDark },
   addBtn: {
+    marginTop: 6,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     backgroundColor: COLORS.orange,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: 8,
-    gap: 2,
+    paddingVertical: 7,
+    borderRadius: 9,
+    gap: 5,
   },
-  addBtnText: {
-    color: COLORS.white,
-    fontSize: 12,
-    fontWeight: '800',
-  },
+  addBtnDisabled: { backgroundColor: '#94A3B8' },
+  addBtnText: { color: COLORS.white, fontSize: 11, fontWeight: '800' },
 });

@@ -10,3 +10,4 @@ export * from './CreditAccount';
 export * from './CreditTransaction';
 export * from './OtpSession';
 export * from './AuditLog';
+export * from './Scheme';

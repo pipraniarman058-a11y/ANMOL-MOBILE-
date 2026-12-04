@@ -12,6 +12,7 @@ import { RetailersScreen } from './src/screens/RetailersScreen';
 import { ProductsScreen } from './src/screens/ProductsScreen';
 import { OrdersScreen } from './src/screens/OrdersScreen';
 import { PaymentsScreen } from './src/screens/PaymentsScreen';
+import { SchemesScreen } from './src/screens/SchemesScreen';
 import { COLORS } from './src/theme/colors';
 
 const Tab = createBottomTabNavigator();
@@ -31,6 +32,7 @@ function AdminTabs() {
           else if (route.name === 'Retailers') name = 'people-outline';
           else if (route.name === 'Products') name = 'cube-outline';
           else if (route.name === 'Orders') name = 'receipt-outline';
+          else if (route.name === 'Schemes') name = 'trophy-outline';
           else if (route.name === 'Payments') name = 'wallet-outline';
           return <Ionicons name={name} size={size} color={color} />;
         },
@@ -40,6 +42,7 @@ function AdminTabs() {
       <Tab.Screen name="Retailers" component={RetailersScreen} />
       <Tab.Screen name="Products" component={ProductsScreen} />
       <Tab.Screen name="Orders" component={OrdersScreen} />
+      <Tab.Screen name="Schemes" component={SchemesScreen} />
       <Tab.Screen name="Payments" component={PaymentsScreen} />
     </Tab.Navigator>
   );
