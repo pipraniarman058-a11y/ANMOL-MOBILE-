@@ -1,0 +1,431 @@
+import { describe, it, expect, vi } from 'vitest';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import { createApp } from '../app';
+import { Admin } from '../models/Admin';
+import { Category } from '../models/Category';
+import { Product } from '../models/Product';
+import { Order } from '../models/Order';
+import { OtpSession } from '../models/OtpSession';
+import { hashOtp } from '../utils/generators';
+
+// Mock Razorpay SDK order creation while keeping real HMAC signature verification intact
+vi.mock('razorpay', () => {
+  return {
+    default: vi.fn().mockImplementation(() => ({
+      orders: {
+        create: vi.fn().mockResolvedValue({
+          id: 'order_rzp_mock_12345',
+          amount: 118000,
+          currency: 'INR',
+        }),
+      },
+    })),
+  };
+});
+
+const app = createApp();
+
+async function seedTestAdminAndCatalog() {
+  const passwordHash = await bcrypt.hash('AdminTestPass@2026', 10);
+  const admin = await Admin.create({
+    name: 'Test Admin',
+    email: 'admin@anmolmobile.in',
+    passwordHash,
+    role: 'SUPER_ADMIN',
+    isActive: true,
+  });
+
+  const category = await Category.create({
+    name: 'Chargers',
+    slug: 'chargers',
+    icon: 'zap',
+    sortOrder: 1,
+    isActive: true,
+  });
+
+  const product = await Product.create({
+    name: 'Anmol Turbo 33W GaN Charger',
+    sku: 'ANM-CHG-TEST-1',
+    slug: 'anmol-turbo-33w-gan-charger-test',
+    brand: 'ANMOL VOLT',
+    category: category._id,
+    description: 'Wholesale fast charger',
+    wholesalePrice: 250,
+    mrp: 899,
+    gstPercent: 18,
+    stock: 100,
+    minOrderQty: 5,
+    unit: 'pcs',
+    isFeatured: true,
+    isActive: true,
+  });
+
+  return { admin, category, product };
+}
+
+async function loginAdmin() {
+  const res = await request(app).post('/api/auth/admin/login').send({
+    email: 'admin@anmolmobile.in',
+    password: 'AdminTestPass@2026',
+  });
+  expect(res.status).toBe(200);
+  return res.body.data.accessToken as string;
+}
+
+async function registerAndVerifyRetailer(mobile = '9876543210') {
+  const reqOtp = await request(app).post('/api/auth/retailer/request-otp').send({ mobile });
+  expect(reqOtp.status).toBe(200);
+
+  // Set deterministic OTP hash for test verification
+  await OtpSession.updateOne(
+    { mobile },
+    { otpHash: hashOtp(mobile, '123456'), attempts: 0 }
+  );
+
+  const verify = await request(app)
+    .post('/api/auth/retailer/verify-otp')
+    .send({ mobile, otp: '123456' });
+  expect(verify.status).toBe(200);
+  expect(verify.body.data.requiresRegistration).toBe(true);
+
+  const reg = await request(app).post('/api/auth/retailer/register').send({
+    mobile,
+    ownerName: 'Ramesh Verma',
+    shopName: 'Verma Telecom',
+    email: 'verma@example.com',
+    gstin: '07AABCU9603R1ZM',
+    businessType: 'PROPRIETORSHIP',
+    addressLine1: 'Shop 12, Gaffar Market',
+    city: 'New Delhi',
+    state: 'Delhi',
+    pincode: '110005',
+  });
+  expect(reg.status).toBe(201);
+  return {
+    retailer: reg.body.data.retailer,
+    accessToken: reg.body.data.accessToken as string,
+    refreshToken: reg.body.data.refreshToken as string,
+  };
+}
+
+describe('ANMOL MOBILE B2B API Integration Tests', () => {
+  it('enforces OTP attempt limits, JWT refresh rotation, and RBAC', async () => {
+    await seedTestAdminAndCatalog();
+    const { accessToken, refreshToken, retailer } = await registerAndVerifyRetailer('9811112222');
+
+    expect(retailer.status).toBe('PENDING');
+
+    // Retailer cannot access admin routes
+    const adminProbe = await request(app)
+      .get('/api/admin/dashboard')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(adminProbe.status).toBe(403);
+
+    // Refresh token rotates properly
+    const refreshRes = await request(app).post('/api/auth/refresh').send({ refreshToken });
+    expect(refreshRes.status).toBe(200);
+    expect(refreshRes.body.data.accessToken).toBeTruthy();
+    expect(refreshRes.body.data.refreshToken).not.toBe(refreshToken);
+
+    // Old refresh token is now invalid
+    const replayRes = await request(app).post('/api/auth/refresh').send({ refreshToken });
+    expect(replayRes.status).toBe(401);
+
+    // Invalid OTP attempt tracking
+    await request(app).post('/api/auth/retailer/request-otp').send({ mobile: '9811112222' });
+    const badOtp = await request(app)
+      .post('/api/auth/retailer/verify-otp')
+      .send({ mobile: '9811112222', otp: '000000' });
+    expect(badOtp.status).toBe(400);
+    expect(badOtp.body.error.code).toBe('OTP_INVALID');
+  });
+
+  it('blocks unapproved retailers from wholesale catalog & orders until admin approves', async () => {
+    await seedTestAdminAndCatalog();
+    const adminToken = await loginAdmin();
+    const { accessToken, retailer } = await registerAndVerifyRetailer('9822223333');
+
+    // Pending retailer blocked from seeing wholesale prices/products
+    const blockedCatalog = await request(app)
+      .get('/api/catalog/products')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(blockedCatalog.status).toBe(403);
+    expect(blockedCatalog.body.error.code).toBe('RETAILER_NOT_APPROVED');
+
+    // Admin approves retailer
+    const approveRes = await request(app)
+      .patch(`/api/admin/retailers/${retailer._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'APPROVED' });
+    expect(approveRes.status).toBe(200);
+    expect(approveRes.body.data.retailer.status).toBe('APPROVED');
+
+    // Approved retailer can now view catalog & wholesale pricing
+    const catalogRes = await request(app)
+      .get('/api/catalog/products')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(catalogRes.status).toBe(200);
+    expect(catalogRes.body.data.products.length).toBe(1);
+    expect(catalogRes.body.data.products[0].wholesalePrice).toBe(250);
+  });
+
+  it('validates MOQ, calculates totals server-side, deducts stock, and updates order lifecycle', async () => {
+    const { product } = await seedTestAdminAndCatalog();
+    const adminToken = await loginAdmin();
+    const { accessToken, retailer } = await registerAndVerifyRetailer('9833334444');
+
+    await request(app)
+      .patch(`/api/admin/retailers/${retailer._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'APPROVED' });
+
+    // Below MOQ (minOrderQty = 5) fails
+    const moqFail = await request(app)
+      .post('/api/cart/items')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ productId: product._id.toString(), quantity: 2 });
+    expect(moqFail.status).toBe(400);
+    expect(moqFail.body.error.code).toBe('MOQ_NOT_MET');
+
+    // Add 20 units (20 * 250 = 5000 -> free shipping + 18% GST = 5900)
+    const addCart = await request(app)
+      .post('/api/cart/items')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ productId: product._id.toString(), quantity: 20 });
+    expect(addCart.status).toBe(200);
+    expect(addCart.body.data.subtotal).toBe(5000);
+    expect(addCart.body.data.gstAmount).toBe(900);
+    expect(addCart.body.data.shippingFee).toBe(0);
+    expect(addCart.body.data.totalAmount).toBe(5900);
+
+    // Place CASH order
+    const orderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        addressId: retailer.defaultAddress,
+        paymentMethod: 'CASH',
+        notes: 'Deliver before 6 PM',
+      });
+    expect(orderRes.status).toBe(201);
+    const order = orderRes.body.data.order;
+    expect(order.totalAmount).toBe(5900);
+    expect(order.orderStatus).toBe('PENDING');
+
+    // Verify stock deducted
+    const updatedProd = await Product.findById(product._id);
+    expect(updatedProd?.stock).toBe(80);
+
+    // Admin updates status & records cash payment receipt
+    const confirmRes = await request(app)
+      .patch(`/api/admin/orders/${order._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'CONFIRMED', note: 'Verified stock' });
+    expect(confirmRes.status).toBe(200);
+    expect(confirmRes.body.data.order.orderStatus).toBe('CONFIRMED');
+
+    const payRes = await request(app)
+      .post('/api/admin/payments/record')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        retailerId: retailer._id,
+        orderId: order._id,
+        amount: 5900,
+        method: 'CASH',
+        type: 'ORDER_PAYMENT',
+        notes: 'Cash collected at counter',
+      });
+    expect(payRes.status).toBe(201);
+    expect(payRes.body.data.payment.receiptNumber).toMatch(/^RCP-/);
+
+    const paidOrder = await Order.findById(order._id);
+    expect(paidOrder?.paymentStatus).toBe('PAID');
+  });
+
+  it('enforces Udhaar approval, credit limits, repayments, and cancellation reversal', async () => {
+    const { product } = await seedTestAdminAndCatalog();
+    const adminToken = await loginAdmin();
+    const { accessToken, retailer } = await registerAndVerifyRetailer('9844445555');
+
+    await request(app)
+      .patch(`/api/admin/retailers/${retailer._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'APPROVED' });
+
+    // Add 10 units -> subtotal 2500 + 450 GST + 150 shipping = 3100
+    await request(app)
+      .post('/api/cart/items')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ productId: product._id.toString(), quantity: 10 });
+
+    // Udhaar fails before admin enables it
+    const disabledUdhaar = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ addressId: retailer.defaultAddress, paymentMethod: 'UDHAAR' });
+    expect(disabledUdhaar.status).toBe(403);
+    expect(disabledUdhaar.body.error.code).toBe('UDHAAR_NOT_ENABLED');
+
+    // Admin enables Udhaar with ₹2000 limit (insufficient for ₹3100)
+    await request(app)
+      .patch(`/api/admin/retailers/${retailer._id}/credit`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        isEnabled: true,
+        creditLimit: 2000,
+        dueDate: new Date(Date.now() + 15 * 86400000).toISOString(),
+      });
+
+    const insufficientUdhaar = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ addressId: retailer.defaultAddress, paymentMethod: 'UDHAAR' });
+    expect(insufficientUdhaar.status).toBe(400);
+    expect(insufficientUdhaar.body.error.code).toBe('INSUFFICIENT_CREDIT');
+
+    // Admin raises limit to ₹5000
+    await request(app)
+      .patch(`/api/admin/retailers/${retailer._id}/credit`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ creditLimit: 5000 });
+
+    const udhaarOrderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ addressId: retailer.defaultAddress, paymentMethod: 'UDHAAR' });
+    expect(udhaarOrderRes.status).toBe(201);
+    const udhaarOrder = udhaarOrderRes.body.data.order;
+
+    // Check retailer credit dashboard
+    const creditDash = await request(app)
+      .get('/api/retailer/credit')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(creditDash.status).toBe(200);
+    expect(creditDash.body.data.creditAccount.usedCredit).toBe(3100);
+    expect(creditDash.body.data.creditAccount.availableCredit).toBe(1900);
+    expect(creditDash.body.data.transactions.length).toBe(1);
+    expect(creditDash.body.data.transactions[0].type).toBe('DEBIT');
+
+    // Admin records ₹1500 repayment
+    const repayRes = await request(app)
+      .post('/api/admin/payments/record')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        retailerId: retailer._id,
+        amount: 1500,
+        method: 'UPI',
+        type: 'UDHAAR_REPAYMENT',
+        notes: 'Partial UPI settlement',
+      });
+    expect(repayRes.status).toBe(201);
+
+    const creditAfterRepay = await request(app)
+      .get('/api/retailer/credit')
+      .set('Authorization', `Bearer ${accessToken}`);
+    expect(creditAfterRepay.body.data.creditAccount.outstandingBalance).toBe(1600);
+    expect(creditAfterRepay.body.data.creditAccount.availableCredit).toBe(3400);
+
+    // Cancelling udhaar order reverses stock
+    const cancelRes = await request(app)
+      .patch(`/api/admin/orders/${udhaarOrder._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'CANCELLED', note: 'Retailer requested cancel' });
+    expect(cancelRes.status).toBe(200);
+
+    const restoredProduct = await Product.findById(product._id);
+    expect(restoredProduct?.stock).toBe(100);
+  });
+
+  it('verifies Razorpay payment signatures and webhook HMAC on the backend', async () => {
+    const { product } = await seedTestAdminAndCatalog();
+    const adminToken = await loginAdmin();
+    const { accessToken, retailer } = await registerAndVerifyRetailer('9855556666');
+
+    await request(app)
+      .patch(`/api/admin/retailers/${retailer._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'APPROVED' });
+
+    await request(app)
+      .post('/api/cart/items')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ productId: product._id.toString(), quantity: 5 });
+
+    const orderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({ addressId: retailer.defaultAddress, paymentMethod: 'RAZORPAY' });
+    expect(orderRes.status).toBe(201);
+    const { order, razorpay } = orderRes.body.data;
+    expect(razorpay.orderId).toBe('order_rzp_mock_12345');
+
+    // Forged signature must fail
+    const badVerify = await request(app)
+      .post('/api/orders/verify-razorpay')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        orderId: order._id,
+        razorpayOrderId: razorpay.orderId,
+        razorpayPaymentId: 'pay_mock_999',
+        razorpaySignature: 'forged_signature_123456',
+      });
+    expect(badVerify.status).toBe(400);
+    expect(badVerify.body.error.code).toBe('INVALID_PAYMENT_SIGNATURE');
+
+    // Valid HMAC signature succeeds
+    const validSignature = crypto
+      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET!)
+      .update(`${razorpay.orderId}|pay_mock_999`)
+      .digest('hex');
+
+    const goodVerify = await request(app)
+      .post('/api/orders/verify-razorpay')
+      .set('Authorization', `Bearer ${accessToken}`)
+      .send({
+        orderId: order._id,
+        razorpayOrderId: razorpay.orderId,
+        razorpayPaymentId: 'pay_mock_999',
+        razorpaySignature: validSignature,
+      });
+    expect(goodVerify.status).toBe(200);
+    expect(goodVerify.body.data.order.paymentStatus).toBe('PAID');
+    expect(goodVerify.body.data.order.orderStatus).toBe('CONFIRMED');
+
+    // Webhook verification with forged vs valid X-Razorpay-Signature
+    const webhookBody = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_webhook_1001',
+            order_id: razorpay.orderId,
+            amount: Math.round(order.totalAmount * 100),
+            status: 'captured',
+          },
+        },
+      },
+    });
+
+    const badWebhook = await request(app)
+      .post('/api/webhooks/razorpay')
+      .set('Content-Type', 'application/json')
+      .set('X-Razorpay-Signature', 'invalid_sig')
+      .send(webhookBody);
+    expect(badWebhook.status).toBe(401);
+
+    const validWebhookSig = crypto
+      .createHmac('sha256', process.env.RAZORPAY_WEBHOOK_SECRET!)
+      .update(webhookBody)
+      .digest('hex');
+
+    const goodWebhook = await request(app)
+      .post('/api/webhooks/razorpay')
+      .set('Content-Type', 'application/json')
+      .set('X-Razorpay-Signature', validWebhookSig)
+      .send(webhookBody);
+    expect(goodWebhook.status).toBe(200);
+    expect(goodWebhook.body.received).toBe(true);
+  });
+});

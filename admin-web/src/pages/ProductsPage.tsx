@@ -1,0 +1,542 @@
+import React, { useEffect, useState } from 'react';
+import { Plus, Upload, Trash2, Edit2 } from 'lucide-react';
+import { apiRequest } from '../api/client';
+import { Category, Product } from '../types';
+
+const emptyProductForm = {
+  name: '',
+  sku: '',
+  brand: 'ANMOL',
+  category: '',
+  description: '',
+  wholesalePrice: '',
+  mrp: '',
+  gstPercent: '18',
+  stock: '100',
+  minOrderQty: '5',
+  unit: 'pcs',
+  isFeatured: false,
+  isActive: true,
+};
+
+export function ProductsPage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('ALL');
+  const [loading, setLoading] = useState(true);
+  const [productModalOpen, setProductModalOpen] = useState(false);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [form, setForm] = useState(emptyProductForm);
+  const [newCategory, setNewCategory] = useState({ name: '', description: '' });
+  const [imageFiles, setImageFiles] = useState<FileList | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function loadAll() {
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams();
+      if (catFilter !== 'ALL') qs.set('category', catFilter);
+      if (search.trim()) qs.set('search', search.trim());
+
+      const [prodRes, catRes] = await Promise.all([
+        apiRequest<{ products: Product[] }>(`/api/admin/products?${qs.toString()}`),
+        apiRequest<{ categories: Category[] }>('/api/admin/categories'),
+      ]);
+      setProducts(prodRes.products);
+      setCategories(catRes.categories);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to load catalog');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, [catFilter]);
+
+  function openCreate() {
+    setEditingProduct(null);
+    setForm({
+      ...emptyProductForm,
+      category: categories[0]?._id || '',
+    });
+    setImageFiles(null);
+    setProductModalOpen(true);
+  }
+
+  function openEdit(p: Product) {
+    setEditingProduct(p);
+    setForm({
+      name: p.name,
+      sku: p.sku,
+      brand: p.brand,
+      category: typeof p.category === 'object' ? p.category._id : p.category,
+      description: p.description,
+      wholesalePrice: String(p.wholesalePrice),
+      mrp: String(p.mrp),
+      gstPercent: String(p.gstPercent),
+      stock: String(p.stock),
+      minOrderQty: String(p.minOrderQty),
+      unit: p.unit,
+      isFeatured: p.isFeatured,
+      isActive: p.isActive,
+    });
+    setImageFiles(null);
+    setProductModalOpen(true);
+  }
+
+  async function saveProduct(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const payload = {
+        ...form,
+        wholesalePrice: Number(form.wholesalePrice),
+        mrp: Number(form.mrp),
+        gstPercent: Number(form.gstPercent),
+        stock: Number(form.stock),
+        minOrderQty: Number(form.minOrderQty),
+      };
+
+      let productId = editingProduct?._id;
+      if (editingProduct) {
+        await apiRequest(`/api/admin/products/${editingProduct._id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload),
+        });
+      } else {
+        const res = await apiRequest<{ product: Product }>('/api/admin/products', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        productId = res.product._id;
+      }
+
+      if (productId && imageFiles && imageFiles.length > 0) {
+        const fd = new FormData();
+        Array.from(imageFiles).forEach((f) => fd.append('images', f));
+        await apiRequest(`/api/admin/products/${productId}/images`, {
+          method: 'POST',
+          body: fd,
+        });
+      }
+
+      setProductModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to save product');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteProduct(id: string) {
+    if (!window.confirm('Delete this wholesale SKU permanently?')) return;
+    try {
+      await apiRequest(`/api/admin/products/${id}`, { method: 'DELETE' });
+      await loadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Delete failed');
+    }
+  }
+
+  async function createCategory(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await apiRequest('/api/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify(newCategory),
+      });
+      setNewCategory({ name: '', description: '' });
+      setCategoryModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to create category');
+    }
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Wholesale Catalog & Inventory</h1>
+          <p className="page-subtitle">
+            Manage ANMOL MOBILE categories, wholesale rates, stock levels, and MOQs
+          </p>
+        </div>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button className="btn btn-outline" onClick={() => setCategoryModalOpen(true)}>
+            + New Category
+          </button>
+          <button className="btn btn-primary" onClick={openCreate}>
+            <Plus size={16} />
+            <span>Add Product</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="toolbar">
+          <input
+            className="input"
+            style={{ flex: 1, minWidth: 220 }}
+            placeholder="Search by product name, SKU or brand..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && loadAll()}
+          />
+          <select
+            className="select"
+            value={catFilter}
+            onChange={(e) => setCatFilter(e.target.value)}
+          >
+            <option value="ALL">All Categories</option>
+            {categories.map((c) => (
+              <option key={c._id} value={c._id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          <button className="btn btn-navy" onClick={loadAll}>
+            Filter
+          </button>
+        </div>
+
+        {loading ? (
+          <p>Loading wholesale products...</p>
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Category</th>
+                  <th>Wholesale</th>
+                  <th>MRP</th>
+                  <th>MOQ</th>
+                  <th>Stock</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((p) => {
+                  const catName = typeof p.category === 'object' ? p.category.name : '—';
+                  return (
+                    <tr key={p._id}>
+                      <td>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          {p.images[0]?.url ? (
+                            <img
+                              src={p.images[0].url}
+                              alt={p.name}
+                              style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: 8,
+                                objectFit: 'cover',
+                                border: '1px solid var(--border)',
+                              }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                width: 42,
+                                height: 42,
+                                borderRadius: 8,
+                                background: 'var(--navy-900)',
+                                color: '#fff',
+                                display: 'grid',
+                                placeItems: 'center',
+                                fontSize: 11,
+                                fontWeight: 800,
+                              }}
+                            >
+                              SKU
+                            </div>
+                          )}
+                          <div>
+                            <div style={{ fontWeight: 700 }}>{p.name}</div>
+                            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                              {p.sku} • {p.brand}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>{catName}</td>
+                      <td style={{ fontWeight: 800, color: 'var(--navy-900)' }}>
+                        ₹{p.wholesalePrice}
+                      </td>
+                      <td style={{ color: 'var(--text-muted)' }}>₹{p.mrp}</td>
+                      <td>
+                        {p.minOrderQty} {p.unit}
+                      </td>
+                      <td>
+                        <span
+                          className={`badge ${
+                            p.stock <= 10
+                              ? 'badge-danger'
+                              : p.stock <= 30
+                              ? 'badge-warning'
+                              : 'badge-success'
+                          }`}
+                        >
+                          {p.stock}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`badge ${p.isActive ? 'badge-success' : 'badge-neutral'}`}>
+                          {p.isActive ? 'Active' : 'Hidden'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            className="btn btn-danger btn-sm"
+                            onClick={() => deleteProduct(p._id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {productModalOpen && (
+        <div className="modal-backdrop">
+          <div className="modal-card">
+            <h2 style={{ fontSize: 20, fontWeight: 800, marginBottom: 14 }}>
+              {editingProduct ? 'Edit Wholesale Product' : 'Add Wholesale Product'}
+            </h2>
+            <form onSubmit={saveProduct} className="form-grid">
+              <div className="form-field full">
+                <label className="form-label">Product Name</label>
+                <input
+                  required
+                  className="input"
+                  value={form.name}
+                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">SKU Code</label>
+                <input
+                  required
+                  className="input"
+                  value={form.sku}
+                  onChange={(e) => setForm((f) => ({ ...f, sku: e.target.value.toUpperCase() }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">Brand</label>
+                <input
+                  required
+                  className="input"
+                  value={form.brand}
+                  onChange={(e) => setForm((f) => ({ ...f, brand: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">Category</label>
+                <select
+                  required
+                  className="select"
+                  value={form.category}
+                  onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
+                >
+                  {categories.map((c) => (
+                    <option key={c._id} value={c._id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">Wholesale Price (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  required
+                  className="input"
+                  value={form.wholesalePrice}
+                  onChange={(e) => setForm((f) => ({ ...f, wholesalePrice: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">MRP (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  required
+                  className="input"
+                  value={form.mrp}
+                  onChange={(e) => setForm((f) => ({ ...f, mrp: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">Stock Quantity</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  className="input"
+                  value={form.stock}
+                  onChange={(e) => setForm((f) => ({ ...f, stock: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">Minimum Order Qty (MOQ)</label>
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  className="input"
+                  value={form.minOrderQty}
+                  onChange={(e) => setForm((f) => ({ ...f, minOrderQty: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field">
+                <label className="form-label">GST %</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={28}
+                  className="input"
+                  value={form.gstPercent}
+                  onChange={(e) => setForm((f) => ({ ...f, gstPercent: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field full">
+                <label className="form-label">Description</label>
+                <textarea
+                  rows={3}
+                  required
+                  className="textarea"
+                  value={form.description}
+                  onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+                />
+              </div>
+
+              <div className="form-field full">
+                <label className="form-label">
+                  <Upload size={14} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  Upload Product Images (Cloudinary / Storage)
+                </label>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="input"
+                  onChange={(e) => setImageFiles(e.target.files)}
+                />
+              </div>
+
+              <div className="form-field">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
+                    checked={form.isFeatured}
+                    onChange={(e) => setForm((f) => ({ ...f, isFeatured: e.target.checked }))}
+                  />
+                  Featured on Home
+                </label>
+              </div>
+
+              <div className="form-field">
+                <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700 }}>
+                  <input
+                    type="checkbox"
+                    checked={form.isActive}
+                    onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+                  />
+                  Active in Catalog
+                </label>
+              </div>
+
+              <div
+                className="form-field full"
+                style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}
+              >
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setProductModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={saving}>
+                  {saving ? 'Saving...' : 'Save Product'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {categoryModalOpen && (
+        <div className="modal-backdrop">
+          <div className="modal-card" style={{ maxWidth: 460 }}>
+            <h2 style={{ fontSize: 19, fontWeight: 800, marginBottom: 14 }}>Add Category</h2>
+            <form onSubmit={createCategory} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div className="form-field">
+                <label className="form-label">Category Name</label>
+                <input
+                  required
+                  className="input"
+                  value={newCategory.name}
+                  onChange={(e) => setNewCategory((c) => ({ ...c, name: e.target.value }))}
+                />
+              </div>
+              <div className="form-field">
+                <label className="form-label">Description</label>
+                <textarea
+                  rows={2}
+                  className="textarea"
+                  value={newCategory.description}
+                  onChange={(e) =>
+                    setNewCategory((c) => ({ ...c, description: e.target.value }))
+                  }
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setCategoryModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary">
+                  Create Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
