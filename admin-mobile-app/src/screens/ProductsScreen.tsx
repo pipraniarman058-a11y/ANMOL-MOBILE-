@@ -12,9 +12,13 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
+  Image,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
+import * as ImagePicker from 'expo-image-picker';
+import { io } from 'socket.io-client';
+import { API_BASE_URL, apiRequest, getAdminSession, resolveImageUrl } from '../api/client';
 import { Category, Product } from '../types';
 import { COLORS } from '../theme/colors';
 
@@ -27,6 +31,7 @@ export function ProductsScreen() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
+  const [selectedImages, setSelectedImages] = useState<ImagePicker.ImagePickerAsset[]>([]);
   const [form, setForm] = useState({
     name: '',
     sku: '',
@@ -59,12 +64,50 @@ export function ProductsScreen() {
     }
   }, [search]);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadAll();
+    }, [loadAll])
+  );
+
+  // Real-time Socket.IO listener so stock & product edits sync live
   useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+    let active = true;
+    let socketInstance: ReturnType<typeof io> | null = null;
+
+    getAdminSession().then(({ accessToken }) => {
+      if (!active || !accessToken) return;
+      socketInstance = io(API_BASE_URL, {
+        auth: { token: accessToken },
+        transports: ['websocket', 'polling'],
+      });
+
+      socketInstance.on('product:created', ({ product }: { product: Product }) => {
+        setProducts((prev) =>
+          prev.some((p) => p._id === product._id) ? prev : [product, ...prev]
+        );
+      });
+
+      socketInstance.on('product:updated', ({ product }: { product: Product }) => {
+        setProducts((prev) =>
+          prev.map((p) => (p._id === product._id ? product : p))
+        );
+      });
+
+      socketInstance.on('product:deleted', ({ productId }: { productId: string }) => {
+        setProducts((prev) => prev.filter((p) => p._id !== productId));
+      });
+    });
+
+    return () => {
+      active = false;
+      socketInstance?.disconnect();
+    };
+  }, []);
 
   function openAdd() {
     setEditing(null);
+    setSelectedImages([]);
     setForm({
       name: '',
       sku: '',
@@ -83,6 +126,7 @@ export function ProductsScreen() {
 
   function openEdit(p: Product) {
     setEditing(p);
+    setSelectedImages([]);
     setForm({
       name: p.name,
       sku: p.sku,
@@ -97,6 +141,39 @@ export function ProductsScreen() {
       isActive: p.isActive,
     });
     setModalOpen(true);
+  }
+
+  async function pickImages() {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission Required', 'Allow photo gallery access to upload product images.');
+      return;
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      quality: 0.8,
+      selectionLimit: 5,
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      setSelectedImages((prev) => [...prev, ...result.assets].slice(0, 6));
+    }
+  }
+
+  async function removeExistingImage(productId: string, publicId: string) {
+    try {
+      const res = await apiRequest<{ product: Product }>(
+        `/api/admin/products/${productId}/images`,
+        {
+          method: 'DELETE',
+          body: JSON.stringify({ publicId }),
+        }
+      );
+      setEditing(res.product);
+      setProducts((prev) => prev.map((p) => (p._id === res.product._id ? res.product : p)));
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to remove image');
+    }
   }
 
   async function saveProduct() {
@@ -119,17 +196,38 @@ export function ProductsScreen() {
         isFeatured: form.isFeatured,
         isActive: form.isActive,
       };
+
+      let savedId = editing?._id;
       if (editing) {
         await apiRequest(`/api/admin/products/${editing._id}`, {
-          method: 'PATCH',
+          method: 'PUT',
           body: JSON.stringify(payload),
         });
       } else {
-        await apiRequest('/api/admin/products', {
+        const res = await apiRequest<{ product: Product }>('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
+        savedId = res.product._id;
       }
+
+      if (savedId && selectedImages.length > 0) {
+        const fd = new FormData();
+        selectedImages.forEach((asset, idx) => {
+          const ext = asset.uri.split('.').pop()?.toLowerCase() || 'jpg';
+          const mime = asset.mimeType || (ext === 'png' ? 'image/png' : 'image/jpeg');
+          fd.append('images', {
+            uri: asset.uri,
+            name: asset.fileName || `product-${Date.now()}-${idx}.${ext}`,
+            type: mime,
+          } as unknown as Blob);
+        });
+        await apiRequest(`/api/admin/products/${savedId}/images`, {
+          method: 'POST',
+          body: fd,
+        });
+      }
+
       setModalOpen(false);
       await loadAll();
     } catch (err) {
@@ -137,6 +235,37 @@ export function ProductsScreen() {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function toggleActive(p: Product) {
+    try {
+      await apiRequest(`/api/admin/products/${p._id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ isActive: !p.isActive }),
+      });
+      await loadAll();
+    } catch (err) {
+      Alert.alert('Error', err instanceof Error ? err.message : 'Unable to update status');
+    }
+  }
+
+  function confirmDelete(p: Product) {
+    Alert.alert('Delete Product?', `Permanently delete "${p.name}" (${p.sku})?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            await apiRequest(`/api/admin/products/${p._id}`, { method: 'DELETE' });
+            setModalOpen(false);
+            await loadAll();
+          } catch (err) {
+            Alert.alert('Error', err instanceof Error ? err.message : 'Delete failed');
+          }
+        },
+      },
+    ]);
   }
 
   return (
@@ -177,28 +306,67 @@ export function ProductsScreen() {
             />
           }
           contentContainerStyle={{ padding: 14, gap: 10 }}
+          ListEmptyComponent={
+            <Text style={{ textAlign: 'center', color: COLORS.textMuted, marginTop: 40 }}>
+              No wholesale products found. Tap "Add SKU" to publish one.
+            </Text>
+          }
           renderItem={({ item }) => {
             const cat = typeof item.category === 'object' ? item.category.name : '';
+            const thumb = resolveImageUrl(item.images?.[0]?.url);
             return (
-              <TouchableOpacity style={styles.card} onPress={() => openEdit(item)}>
-                <View style={styles.rowBetween}>
-                  <Text style={styles.name} numberOfLines={2}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.price}>₹{item.wholesalePrice}</Text>
+              <View style={[styles.card, !item.isActive && { opacity: 0.65 }]}>
+                <TouchableOpacity style={{ flexDirection: 'row', gap: 10 }} onPress={() => openEdit(item)}>
+                  {thumb ? (
+                    <Image source={{ uri: thumb }} style={styles.thumb} />
+                  ) : (
+                    <View style={styles.thumbPlaceholder}>
+                      <Ionicons name="cube-outline" size={22} color={COLORS.navy} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.rowBetween}>
+                      <Text style={styles.name} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                      <Text style={styles.price}>₹{item.wholesalePrice}</Text>
+                    </View>
+                    <Text style={styles.meta}>
+                      {item.sku} • {item.brand} • {cat} • MRP ₹{item.mrp}
+                    </Text>
+                    <Text style={styles.stockText}>
+                      Stock: {item.stock} • MOQ: {item.minOrderQty} {item.unit} •{' '}
+                      {item.isActive ? 'Published' : 'Hidden'}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+
+                <View style={styles.cardActions}>
+                  <TouchableOpacity
+                    style={[styles.miniBtn, { backgroundColor: COLORS.navy }]}
+                    onPress={() => openEdit(item)}
+                  >
+                    <Text style={styles.miniBtnText}>Edit / Image</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.miniBtn,
+                      { backgroundColor: item.isActive ? COLORS.warning : COLORS.success },
+                    ]}
+                    onPress={() => toggleActive(item)}
+                  >
+                    <Text style={styles.miniBtnText}>
+                      {item.isActive ? 'Deactivate' : 'Activate'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.miniBtn, { backgroundColor: COLORS.danger }]}
+                    onPress={() => confirmDelete(item)}
+                  >
+                    <Text style={styles.miniBtnText}>Delete</Text>
+                  </TouchableOpacity>
                 </View>
-                <Text style={styles.meta}>
-                  {item.sku} • {cat} • MRP ₹{item.mrp}
-                </Text>
-                <View style={[styles.rowBetween, { marginTop: 8 }]}>
-                  <Text style={styles.stockText}>
-                    Stock: {item.stock} • MOQ: {item.minOrderQty} {item.unit}
-                  </Text>
-                  <Text style={{ color: COLORS.orange, fontWeight: '800', fontSize: 12 }}>
-                    Edit →
-                  </Text>
-                </View>
-              </TouchableOpacity>
+              </View>
             );
           }}
         />
@@ -211,22 +379,34 @@ export function ProductsScreen() {
               {editing ? 'Edit Wholesale Product' : 'Add Wholesale Product'}
             </Text>
 
-            <Text style={styles.label}>Product Name</Text>
+            <Text style={styles.label}>Product Name *</Text>
             <TextInput
               style={styles.input}
               value={form.name}
               onChangeText={(v) => setForm((f) => ({ ...f, name: v }))}
             />
 
-            <Text style={styles.label}>SKU</Text>
-            <TextInput
-              style={styles.input}
-              autoCapitalize="characters"
-              value={form.sku}
-              onChangeText={(v) => setForm((f) => ({ ...f, sku: v }))}
-            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>SKU *</Text>
+                <TextInput
+                  style={styles.input}
+                  autoCapitalize="characters"
+                  value={form.sku}
+                  onChangeText={(v) => setForm((f) => ({ ...f, sku: v }))}
+                />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.label}>Brand *</Text>
+                <TextInput
+                  style={styles.input}
+                  value={form.brand}
+                  onChangeText={(v) => setForm((f) => ({ ...f, brand: v }))}
+                />
+              </View>
+            </View>
 
-            <Text style={styles.label}>Category</Text>
+            <Text style={styles.label}>Category *</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
               {categories.map((c) => (
                 <TouchableOpacity
@@ -249,7 +429,7 @@ export function ProductsScreen() {
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Wholesale ₹</Text>
+                <Text style={styles.label}>Wholesale ₹ *</Text>
                 <TextInput
                   style={styles.input}
                   keyboardType="numeric"
@@ -258,7 +438,7 @@ export function ProductsScreen() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>MRP ₹</Text>
+                <Text style={styles.label}>MRP ₹ *</Text>
                 <TextInput
                   style={styles.input}
                   keyboardType="numeric"
@@ -270,7 +450,7 @@ export function ProductsScreen() {
 
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Stock</Text>
+                <Text style={styles.label}>Stock *</Text>
                 <TextInput
                   style={styles.input}
                   keyboardType="number-pad"
@@ -279,7 +459,7 @@ export function ProductsScreen() {
                 />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Min Order Qty</Text>
+                <Text style={styles.label}>Min Order Qty *</Text>
                 <TextInput
                   style={styles.input}
                   keyboardType="number-pad"
@@ -297,6 +477,48 @@ export function ProductsScreen() {
               onChangeText={(v) => setForm((f) => ({ ...f, description: v }))}
             />
 
+            <Text style={styles.label}>Product Images</Text>
+            <TouchableOpacity style={styles.uploadBtn} onPress={pickImages}>
+              <Ionicons name="images-outline" size={18} color={COLORS.navy} />
+              <Text style={{ fontWeight: '700', color: COLORS.navy }}>
+                Pick Product Images from Gallery
+              </Text>
+            </TouchableOpacity>
+
+            {(editing?.images?.length || 0) > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 6 }}>
+                {editing!.images.map((img) => (
+                  <View key={img.publicId} style={{ position: 'relative' }}>
+                    <Image source={{ uri: resolveImageUrl(img.url) }} style={styles.previewImg} />
+                    <TouchableOpacity
+                      style={styles.removeImgBtn}
+                      onPress={() => removeExistingImage(editing!._id, img.publicId)}
+                    >
+                      <Ionicons name="close" size={12} color={COLORS.white} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+
+            {selectedImages.length > 0 && (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, marginTop: 6 }}>
+                {selectedImages.map((img, i) => (
+                  <View key={i} style={{ position: 'relative' }}>
+                    <Image source={{ uri: img.uri }} style={styles.previewImg} />
+                    <TouchableOpacity
+                      style={styles.removeImgBtn}
+                      onPress={() =>
+                        setSelectedImages((prev) => prev.filter((_, idx) => idx !== i))
+                      }
+                    >
+                      <Ionicons name="close" size={12} color={COLORS.white} />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+            )}
+
             <View style={styles.rowBetween}>
               <Text style={styles.label}>Featured on Home</Text>
               <Switch
@@ -306,7 +528,7 @@ export function ProductsScreen() {
             </View>
 
             <View style={styles.rowBetween}>
-              <Text style={styles.label}>Active in Catalog</Text>
+              <Text style={styles.label}>Active (Visible to Retailers)</Text>
               <Switch
                 value={form.isActive}
                 onValueChange={(v) => setForm((f) => ({ ...f, isActive: v }))}
@@ -326,7 +548,7 @@ export function ProductsScreen() {
                 onPress={saveProduct}
               >
                 <Text style={{ fontWeight: '800', color: COLORS.white }}>
-                  {saving ? 'Saving...' : 'Save Product'}
+                  {saving ? 'Saving...' : 'Save & Sync Live'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -355,19 +577,31 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: COLORS.white,
     borderRadius: 14,
-    padding: 14,
+    padding: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
+  thumb: { width: 58, height: 58, borderRadius: 10, backgroundColor: '#F1F5F9' },
+  thumbPlaceholder: {
+    width: 58,
+    height: 58,
+    borderRadius: 10,
+    backgroundColor: '#EEF2F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   name: { fontSize: 14, fontWeight: '800', color: COLORS.navy, flex: 1, paddingRight: 10 },
-  price: { fontSize: 17, fontWeight: '900', color: COLORS.orangeDark },
-  meta: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
-  stockText: { fontSize: 12, fontWeight: '700', color: COLORS.text },
+  price: { fontSize: 16, fontWeight: '900', color: COLORS.orangeDark },
+  meta: { fontSize: 11, color: COLORS.textMuted, marginTop: 3 },
+  stockText: { fontSize: 12, fontWeight: '700', color: COLORS.text, marginTop: 4 },
+  cardActions: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  miniBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
+  miniBtnText: { color: COLORS.white, fontSize: 11, fontWeight: '800' },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(6,19,38,0.6)',
     justifyContent: 'center',
-    padding: 16,
+    padding: 14,
   },
   modalCard: { backgroundColor: COLORS.white, borderRadius: 16, padding: 18, gap: 8 },
   modalTitle: { fontSize: 18, fontWeight: '800', color: COLORS.navy, marginBottom: 4 },
@@ -388,5 +622,29 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
   },
   catChipActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
+  uploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: COLORS.navy,
+    borderRadius: 10,
+    paddingVertical: 10,
+    backgroundColor: '#F8FAFC',
+  },
+  previewImg: { width: 64, height: 64, borderRadius: 8 },
+  removeImgBtn: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    backgroundColor: COLORS.danger,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   mBtn: { flex: 1, padding: 12, borderRadius: 10, alignItems: 'center' },
 });

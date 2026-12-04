@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
 import { CartProvider } from './src/context/CartContext';
+import { SocketProvider } from './src/context/SocketContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -25,10 +26,12 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <CartProvider>
-          <StatusBar style="light" />
-          <RootNavigator />
-        </CartProvider>
+        <SocketProvider>
+          <CartProvider>
+            <StatusBar style="light" />
+            <RootNavigator />
+          </CartProvider>
+        </SocketProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

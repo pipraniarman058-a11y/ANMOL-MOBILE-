@@ -21,8 +21,8 @@ export const INITIAL_CATEGORIES = [
     sortOrder: 3,
   },
   {
-    name: 'Cables',
-    slug: 'cables',
+    name: 'USB Cables',
+    slug: 'usb-cables',
     description: 'Braided Type-C to Type-C, USB-A to Type-C, and Lightning fast data cables.',
     icon: 'cable',
     sortOrder: 4,
@@ -70,8 +70,8 @@ export const INITIAL_CATEGORIES = [
     sortOrder: 10,
   },
   {
-    name: 'Other Mobile Accessories',
-    slug: 'other-mobile-accessories',
+    name: 'Other Accessories',
+    slug: 'other-accessories',
     description: 'Camera lens rings, phone grips, cleaning kits, and SIM ejector trays.',
     icon: 'package',
     sortOrder: 11,
@@ -185,7 +185,7 @@ export const SAMPLE_PRODUCTS = [
     name: 'Nylon Braided 60W Type-C to Type-C Fast Cable (1.2m)',
     sku: 'ANM-CBL-001',
     brand: 'ANMOL LINK',
-    categorySlug: 'cables',
+    categorySlug: 'usb-cables',
     description:
       '10,000+ bend tested aluminum shell nylon braided PD 60W charging and 480Mbps data cable.',
     wholesalePrice: 58,
@@ -202,7 +202,7 @@ export const SAMPLE_PRODUCTS = [
     name: '3-in-1 Heavy Duty 100W Multi Charging Cable',
     sku: 'ANM-CBL-002',
     brand: 'ANMOL LINK',
-    categorySlug: 'cables',
+    categorySlug: 'usb-cables',
     description:
       'Type-C, Micro USB, and Lightning 3-in-1 zinc alloy braided cable for counter retail.',
     wholesalePrice: 72,
@@ -321,7 +321,7 @@ export const SAMPLE_PRODUCTS = [
     name: 'Sapphire Alloy Camera Lens Ring Protector Set',
     sku: 'ANM-OTH-001',
     brand: 'ANMOL SHIELD',
-    categorySlug: 'other-mobile-accessories',
+    categorySlug: 'other-accessories',
     description:
       'Individual titanium-finish tempered glass lens rings for flagship multi-camera smartphones.',
     wholesalePrice: 35,

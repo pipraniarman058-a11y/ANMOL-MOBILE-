@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
 import { PaymentRecord, Retailer } from '../types';
@@ -50,9 +51,11 @@ export function PaymentsScreen() {
     }
   }, [retailerId]);
 
-  useEffect(() => {
-    loadAll();
-  }, [loadAll]);
+  useFocusEffect(
+    useCallback(() => {
+      loadAll();
+    }, [loadAll])
+  );
 
   async function recordPayment() {
     if (!retailerId || !Number(amount) || Number(amount) <= 0) {

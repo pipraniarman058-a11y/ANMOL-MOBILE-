@@ -23,6 +23,7 @@ export interface Product {
   minOrderQty: number;
   unit: string;
   isFeatured: boolean;
+  isActive?: boolean;
   specifications?: Record<string, string>;
   tags: string[];
 }

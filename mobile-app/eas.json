@@ -9,7 +9,8 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
-      }
+      },
+      "channel": "development"
     },
     "preview": {
       "distribution": "internal",
@@ -18,7 +19,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "http://10.204.244.171:5000"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
       "android": {
@@ -26,7 +28,8 @@
       },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://your-production-api.example.com"
-      }
+      },
+      "channel": "production"
     }
   },
   "submit": {

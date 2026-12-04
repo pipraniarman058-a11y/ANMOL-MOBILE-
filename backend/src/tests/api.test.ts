@@ -2,7 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
+import http from 'http';
+import { io as ioClient } from 'socket.io-client';
 import { createApp } from '../app';
+import { initSocketServer } from '../config/socket';
 import { Admin } from '../models/Admin';
 import { Category } from '../models/Category';
 import { Product } from '../models/Product';
@@ -427,5 +430,149 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
       .send(webhookBody);
     expect(goodWebhook.status).toBe(200);
     expect(goodWebhook.body.received).toBe(true);
+  });
+
+  it('synchronizes new products, images, price, stock, deactivation, and deletion in real-time via Socket.IO & REST', async () => {
+    const { category } = await seedTestAdminAndCatalog();
+    const adminToken = await loginAdmin();
+
+    // Pending retailer & Approved retailer
+    const pendingUser = await registerAndVerifyRetailer('9866667777');
+    const approvedUser = await registerAndVerifyRetailer('9877778888');
+    await request(app)
+      .patch(`/api/admin/retailers/${approvedUser.retailer._id}/status`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ status: 'APPROVED' });
+
+    // Start ephemeral HTTP + Socket.IO server
+    const httpServer = http.createServer(app);
+    initSocketServer(httpServer);
+    await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+    const addr = httpServer.address();
+    const port = typeof addr === 'object' && addr ? addr.port : 0;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const pendingSocket = ioClient(baseUrl, { auth: { token: pendingUser.accessToken } });
+    const approvedSocket = ioClient(baseUrl, { auth: { token: approvedUser.accessToken } });
+
+    await new Promise<void>((resolve) => approvedSocket.on('connect', () => resolve()));
+
+    const pendingEvents: unknown[] = [];
+    const createdEvents: Array<{ product: { _id: string; name: string; wholesalePrice: number; stock: number } }> = [];
+    const updatedEvents: Array<{ product: { _id: string; wholesalePrice: number; stock: number; isActive: boolean; images: Array<{ url: string }> } }> = [];
+    const deletedEvents: Array<{ productId: string }> = [];
+
+    pendingSocket.on('product:created', (d) => pendingEvents.push(d));
+    approvedSocket.on('product:created', (d) => createdEvents.push(d));
+    approvedSocket.on('product:updated', (d) => updatedEvents.push(d));
+    approvedSocket.on('product:deleted', (d) => deletedEvents.push(d));
+
+    // Retailer cannot create products via /api/products
+    const retailerPost = await request(app)
+      .post('/api/products')
+      .set('Authorization', `Bearer ${approvedUser.accessToken}`)
+      .send({
+        name: 'Unauthorized SKU',
+        sku: 'UNAUTH-1',
+        brand: 'FAKE',
+        category: category._id.toString(),
+        description: 'Should be rejected',
+        wholesalePrice: 100,
+        mrp: 200,
+        stock: 10,
+        minOrderQty: 1,
+      });
+    expect(retailerPost.status).toBe(403);
+
+    // 1. Admin creates a new product -> Socket.IO pushes product:created to approved retailer only
+    const createRes = await request(app)
+      .post('/api/admin/products')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        name: 'Anmol 20000mAh PD Power Bank',
+        sku: 'ANM-PWB-LIVE-1',
+        brand: 'ANMOL VOLT',
+        category: category._id.toString(),
+        description: '22.5W fast power bank wholesale pack',
+        wholesalePrice: 750,
+        mrp: 2499,
+        stock: 60,
+        minOrderQty: 5,
+        isFeatured: true,
+        isActive: true,
+      });
+    expect(createRes.status).toBe(201);
+    const createdProductId = createRes.body.data.product._id as string;
+
+    await new Promise((r) => setTimeout(r, 150));
+    expect(createdEvents.length).toBe(1);
+    expect(createdEvents[0].product.name).toBe('Anmol 20000mAh PD Power Bank');
+    expect(createdEvents[0].product.wholesalePrice).toBe(750);
+    expect(pendingEvents.length).toBe(0);
+
+    // 2. Admin uploads image -> Socket.IO pushes product:updated with image URL
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      'base64'
+    );
+    const imgRes = await request(app)
+      .post(`/api/admin/products/${createdProductId}/images`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .attach('images', tinyPng, 'powerbank.png');
+    expect(imgRes.status).toBe(200);
+    expect(imgRes.body.data.product.images.length).toBe(1);
+
+    // 3. Admin updates price & stock via PUT /api/products/:id -> Retailer sees updated price & stock
+    const putRes = await request(app)
+      .put(`/api/products/${createdProductId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ wholesalePrice: 699, stock: 42 });
+    expect(putRes.status).toBe(200);
+
+    await new Promise((r) => setTimeout(r, 150));
+    const latestUpdate = updatedEvents[updatedEvents.length - 1];
+    expect(latestUpdate.product.wholesalePrice).toBe(699);
+    expect(latestUpdate.product.stock).toBe(42);
+    expect(latestUpdate.product.images.length).toBe(1);
+
+    // Verify REST GET returns updated product for approved retailer
+    const retailerGet = await request(app)
+      .get('/api/products')
+      .set('Authorization', `Bearer ${approvedUser.accessToken}`);
+    expect(retailerGet.status).toBe(200);
+    const found = retailerGet.body.data.products.find(
+      (p: { _id: string }) => p._id === createdProductId
+    );
+    expect(found).toBeDefined();
+    expect(found.wholesalePrice).toBe(699);
+    expect(found.stock).toBe(42);
+
+    // 4. Admin deactivates product -> hidden from retailer catalog
+    const deactivateRes = await request(app)
+      .put(`/api/admin/products/${createdProductId}`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    expect(deactivateRes.status).toBe(200);
+
+    const catalogAfterDeactivate = await request(app)
+      .get('/api/catalog/products')
+      .set('Authorization', `Bearer ${approvedUser.accessToken}`);
+    const hidden = catalogAfterDeactivate.body.data.products.find(
+      (p: { _id: string }) => p._id === createdProductId
+    );
+    expect(hidden).toBeUndefined();
+
+    // 5. Admin deletes product -> Socket.IO emits product:deleted
+    const deleteRes = await request(app)
+      .delete(`/api/admin/products/${createdProductId}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(deleteRes.status).toBe(200);
+
+    await new Promise((r) => setTimeout(r, 150));
+    expect(deletedEvents.some((e) => e.productId === createdProductId)).toBe(true);
+
+    pendingSocket.disconnect();
+    approvedSocket.disconnect();
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   });
 });

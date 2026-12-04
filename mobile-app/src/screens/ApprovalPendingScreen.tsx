@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Linking,
+  AppState,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
@@ -14,6 +15,21 @@ import { COLORS } from '../theme/colors';
 export function ApprovalPendingScreen() {
   const { retailer, support, refreshProfile, logout } = useAuth();
   const [checking, setChecking] = useState(false);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      refreshProfile().catch(() => undefined);
+    }, 8000);
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refreshProfile().catch(() => undefined);
+      }
+    });
+    return () => {
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [refreshProfile]);
 
   async function handleCheckStatus() {
     setChecking(true);

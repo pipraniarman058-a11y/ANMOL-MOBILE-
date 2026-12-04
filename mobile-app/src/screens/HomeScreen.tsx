@@ -9,11 +9,14 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useSocket } from '../context/SocketContext';
+import { applyProductSyncToList } from '../utils/productSync';
 import { ProductCard } from '../components/ProductCard';
 import { Banner, Category, Product } from '../types';
 import { COLORS } from '../theme/colors';
@@ -28,6 +31,7 @@ interface HomeData {
 export function HomeScreen({ navigation }: { navigation: any }) {
   const { retailer } = useAuth();
   const { cart, fetchCart, addToCart } = useCart();
+  const { subscribeProducts } = useSocket();
   const [data, setData] = useState<HomeData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,9 +51,31 @@ export function HomeScreen({ navigation }: { navigation: any }) {
     }
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      loadData();
+      const fallbackTimer = setInterval(loadData, 20000);
+      return () => clearInterval(fallbackTimer);
+    }, [loadData])
+  );
+
   useEffect(() => {
-    loadData();
-  }, [loadData]);
+    return subscribeProducts((event) => {
+      setData((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          featuredProducts: applyProductSyncToList(prev.featuredProducts, event, {
+            prependIfNew: true,
+            onlyFeatured: true,
+          }),
+          latestProducts: applyProductSyncToList(prev.latestProducts, event, {
+            prependIfNew: true,
+          }),
+        };
+      });
+    });
+  }, [subscribeProducts]);
 
   async function quickAdd(product: Product) {
     try {

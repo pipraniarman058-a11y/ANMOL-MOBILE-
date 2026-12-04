@@ -12,12 +12,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest, resolveImageUrl } from '../api/client';
 import { useCart } from '../context/CartContext';
+import { useSocket } from '../context/SocketContext';
 import { Product } from '../types';
 import { COLORS } from '../theme/colors';
 
 export function ProductDetailScreen({ route, navigation }: { route: any; navigation: any }) {
   const { productId } = route.params;
   const { addToCart } = useCart();
+  const { subscribeProducts } = useSocket();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [qty, setQty] = useState(1);
@@ -33,6 +35,23 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
       .catch((err) => Alert.alert('Error', err instanceof Error ? err.message : 'Not found'))
       .finally(() => setLoading(false));
   }, [productId]);
+
+  useEffect(() => {
+    return subscribeProducts((event) => {
+      if (event.type === 'deleted' && event.productId === productId) {
+        setProduct(null);
+        return;
+      }
+      if (event.type === 'updated' && event.product._id === productId) {
+        if (event.product.isActive === false) {
+          setProduct(null);
+        } else {
+          setProduct(event.product);
+          setQty((q) => Math.max(event.product.minOrderQty || 1, q));
+        }
+      }
+    });
+  }, [subscribeProducts, productId]);
 
   async function handleAdd() {
     if (!product) return;

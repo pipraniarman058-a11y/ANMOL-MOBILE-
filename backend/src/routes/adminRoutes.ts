@@ -3,7 +3,15 @@ import { z } from 'zod';
 import { authenticate, AuthenticatedRequest, requireAdmin } from '../middleware/auth';
 import { validateBody } from '../middleware/validate';
 import { uploadMiddleware } from '../middleware/upload';
-import { uploadProductImage, deleteUploadedImage } from '../config/cloudinary';
+import { emitCategoryUpdated } from '../config/socket';
+import {
+  createProductService,
+  deleteProductImageService,
+  deleteProductService,
+  productInputSchema,
+  updateProductService,
+  uploadProductImagesService,
+} from '../services/productService';
 import { Retailer } from '../models/Retailer';
 import { Category } from '../models/Category';
 import { Product } from '../models/Product';
@@ -55,24 +63,6 @@ const categorySchema = z.object({
   sortOrder: z.coerce.number().int().optional(),
   isActive: z.boolean().optional(),
   imageUrl: z.string().trim().optional(),
-});
-
-const productSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  sku: z.string().trim().min(2).max(50).toUpperCase(),
-  brand: z.string().trim().min(1).max(80).default('ANMOL'),
-  category: z.string().regex(/^[0-9a-fA-F]{24}$/),
-  description: z.string().trim().min(5).max(2000),
-  wholesalePrice: z.coerce.number().min(0),
-  mrp: z.coerce.number().min(0),
-  gstPercent: z.coerce.number().min(0).max(28).default(18),
-  stock: z.coerce.number().int().min(0),
-  minOrderQty: z.coerce.number().int().min(1).default(1),
-  unit: z.string().trim().min(1).max(20).default('pcs'),
-  isFeatured: z.boolean().default(false),
-  isActive: z.boolean().default(true),
-  tags: z.array(z.string().trim()).optional(),
-  specifications: z.record(z.string()).optional(),
 });
 
 const updateOrderStatusSchema = z.object({
@@ -384,6 +374,7 @@ router.post(
         targetModel: 'Category',
         targetId: category._id.toString(),
       });
+      emitCategoryUpdated(category.toObject());
       res.status(201).json({ success: true, data: { category } });
     } catch (err) {
       next(err);
@@ -405,6 +396,7 @@ router.patch(
       if (!category) {
         throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
       }
+      emitCategoryUpdated(category.toObject());
       res.json({ success: true, data: { category } });
     } catch (err) {
       next(err);
@@ -438,26 +430,10 @@ router.get('/products', async (req: AuthenticatedRequest, res: Response, next: N
 
 router.post(
   '/products',
-  validateBody(productSchema),
+  validateBody(productInputSchema),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const category = await Category.findById(req.body.category);
-      if (!category) {
-        throw new AppError('Category not found', 404, 'CATEGORY_NOT_FOUND');
-      }
-      const slug = `${slugify(req.body.name)}-${req.body.sku.toLowerCase()}`;
-      const product = await Product.create({ ...req.body, slug });
-      const populated = await product.populate('category', 'name slug');
-
-      await logAudit({
-        actorRole: 'ADMIN',
-        actorId: req.admin!._id,
-        action: 'CREATE_PRODUCT',
-        targetModel: 'Product',
-        targetId: product._id.toString(),
-        metadata: { sku: product.sku, wholesalePrice: product.wholesalePrice },
-      });
-
+      const populated = await createProductService(req.body, req.admin!._id.toString());
       res.status(201).json({ success: true, data: { product: populated } });
     } catch (err) {
       next(err);
@@ -465,50 +441,29 @@ router.post(
   }
 );
 
-router.patch(
-  '/products/:id',
-  validateBody(productSchema.partial()),
-  async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-    try {
-      const product = await Product.findByIdAndUpdate(req.params.id, req.body, {
-        new: true,
-        runValidators: true,
-      }).populate('category', 'name slug');
-      if (!product) {
-        throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
-      }
-      await logAudit({
-        actorRole: 'ADMIN',
-        actorId: req.admin!._id,
-        action: 'UPDATE_PRODUCT',
-        targetModel: 'Product',
-        targetId: product._id.toString(),
-      });
-      res.json({ success: true, data: { product } });
-    } catch (err) {
-      next(err);
-    }
+const handleAdminProductUpdate = async (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const product = await updateProductService(
+      String(req.params.id),
+      req.body,
+      req.admin!._id.toString()
+    );
+    res.json({ success: true, data: { product } });
+  } catch (err) {
+    next(err);
   }
-);
+};
+
+router.patch('/products/:id', validateBody(productInputSchema.partial()), handleAdminProductUpdate);
+router.put('/products/:id', validateBody(productInputSchema.partial()), handleAdminProductUpdate);
 
 router.delete('/products/:id', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    const product = await Product.findById(req.params.id);
-    if (!product) {
-      throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
-    }
-    for (const img of product.images) {
-      await deleteUploadedImage(img.publicId);
-    }
-    await product.deleteOne();
-    await logAudit({
-      actorRole: 'ADMIN',
-      actorId: req.admin!._id,
-      action: 'DELETE_PRODUCT',
-      targetModel: 'Product',
-      targetId: String(req.params.id),
-      metadata: { sku: product.sku },
-    });
+    await deleteProductService(String(req.params.id), req.admin!._id.toString());
     res.json({ success: true, message: 'Product deleted' });
   } catch (err) {
     next(err);
@@ -520,21 +475,10 @@ router.post(
   uploadMiddleware.array('images', 6),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const product = await Product.findById(req.params.id);
-      if (!product) {
-        throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
-      }
-      const files = req.files as Express.Multer.File[] | undefined;
-      if (!files || files.length === 0) {
-        throw new AppError('Please upload at least one image', 400, 'NO_FILES_UPLOADED');
-      }
-
-      const uploaded = await Promise.all(
-        files.map((f) => uploadProductImage(f.buffer, f.originalname))
+      const product = await uploadProductImagesService(
+        String(req.params.id),
+        req.files as Express.Multer.File[] | undefined
       );
-      product.images.push(...uploaded);
-      await product.save();
-
       res.json({ success: true, data: { product } });
     } catch (err) {
       next(err);
@@ -547,17 +491,7 @@ router.delete(
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const { publicId } = req.body as { publicId?: string };
-      if (!publicId) {
-        throw new AppError('publicId is required', 400, 'INVALID_REQUEST');
-      }
-      const product = await Product.findById(req.params.id);
-      if (!product) {
-        throw new AppError('Product not found', 404, 'PRODUCT_NOT_FOUND');
-      }
-      product.images = product.images.filter((i) => i.publicId !== publicId);
-      await product.save();
-      await deleteUploadedImage(publicId);
-
+      const product = await deleteProductImageService(String(req.params.id), publicId || '');
       res.json({ success: true, data: { product } });
     } catch (err) {
       next(err);

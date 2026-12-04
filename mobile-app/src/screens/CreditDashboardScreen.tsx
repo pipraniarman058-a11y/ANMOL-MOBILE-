@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   TouchableOpacity,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
@@ -34,9 +35,11 @@ export function CreditDashboardScreen({ navigation }: { navigation: any }) {
     }
   }, []);
 
-  useEffect(() => {
-    loadCredit();
-  }, [loadCredit]);
+  useFocusEffect(
+    useCallback(() => {
+      loadCredit();
+    }, [loadCredit])
+  );
 
   const utilizationPct =
     account && account.creditLimit > 0

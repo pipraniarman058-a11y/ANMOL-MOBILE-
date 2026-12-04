@@ -13,6 +13,7 @@ import cartRoutes from './routes/cartRoutes';
 import orderRoutes from './routes/orderRoutes';
 import webhookRoutes from './routes/webhookRoutes';
 import adminRoutes from './routes/adminRoutes';
+import productRoutes from './routes/productRoutes';
 
 export function createApp() {
   const app = express();
@@ -67,6 +68,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/retailer', retailerRoutes);
   app.use('/api/catalog', catalogRoutes);
+  app.use('/api/products', productRoutes);
   app.use('/api/cart', cartRoutes);
   app.use('/api/orders', orderRoutes);
   app.use('/api/webhooks', webhookRoutes);

@@ -19,6 +19,7 @@ export interface Product {
   brand: string;
   category: Category | string;
   description: string;
+  images: Array<{ url: string; publicId: string }>;
   wholesalePrice: number;
   mrp: number;
   gstPercent: number;

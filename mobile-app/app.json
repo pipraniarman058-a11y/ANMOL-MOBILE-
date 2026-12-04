@@ -42,6 +42,13 @@
         "projectId": "7a122adc-074e-40b2-9986-d1f58ef82b8b"
       }
     },
-    "owner": "pipraniarman058"
+    "owner": "pipraniarman058",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/7a122adc-074e-40b2-9986-d1f58ef82b8b"
+    },
+    "ios": {}
   }
 }

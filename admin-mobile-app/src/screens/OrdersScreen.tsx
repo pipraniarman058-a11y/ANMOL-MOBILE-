@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { apiRequest } from '../api/client';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
@@ -49,9 +50,11 @@ export function OrdersScreen() {
     }
   }, [statusFilter, search]);
 
-  useEffect(() => {
-    loadOrders();
-  }, [loadOrders]);
+  useFocusEffect(
+    useCallback(() => {
+      loadOrders();
+    }, [loadOrders])
+  );
 
   async function changeStatus(orderId: string, status: Order['orderStatus']) {
     try {

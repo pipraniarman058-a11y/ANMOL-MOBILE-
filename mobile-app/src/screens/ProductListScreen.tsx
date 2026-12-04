@@ -10,9 +10,12 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
 import { useCart } from '../context/CartContext';
+import { useSocket } from '../context/SocketContext';
+import { applyProductSyncToList } from '../utils/productSync';
 import { ProductCard } from '../components/ProductCard';
 import { Category, Product } from '../types';
 import { COLORS } from '../theme/colors';
@@ -27,6 +30,7 @@ const SORTS = [
 export function ProductListScreen({ route, navigation }: { route: any; navigation: any }) {
   const initialSlug = route?.params?.categorySlug || '';
   const { addToCart } = useCart();
+  const { subscribeProducts } = useSocket();
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -68,9 +72,41 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
     }
   }, [selectedCategory, search, sort, inStockOnly]);
 
+  useFocusEffect(
+    useCallback(() => {
+      fetchProducts();
+      const fallbackTimer = setInterval(fetchProducts, 20000);
+      return () => clearInterval(fallbackTimer);
+    }, [fetchProducts])
+  );
+
   useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
+    return subscribeProducts((event) => {
+      setProducts((prev) => {
+        if (event.type === 'deleted') {
+          return prev.filter((p) => p._id !== event.productId);
+        }
+        const incoming = event.product;
+        const catSlug =
+          typeof incoming.category === 'object' ? incoming.category.slug : undefined;
+        const matchesCat =
+          !selectedCategory ||
+          catSlug === selectedCategory ||
+          incoming.category === selectedCategory;
+        const matchesStock = !inStockOnly || incoming.stock > 0;
+        const matchesSearch =
+          !search.trim() ||
+          `${incoming.name} ${incoming.brand} ${incoming.sku}`
+            .toLowerCase()
+            .includes(search.trim().toLowerCase());
+
+        if (!matchesCat || !matchesStock || !matchesSearch) {
+          return prev.filter((p) => p._id !== incoming._id);
+        }
+        return applyProductSyncToList(prev, event, { prependIfNew: true });
+      });
+    });
+  }, [subscribeProducts, selectedCategory, inStockOnly, search]);
 
   async function handleQuickAdd(p: Product) {
     try {

@@ -1,3 +1,4 @@
+import http from 'http';
 import dotenv from 'dotenv';
 import crypto from 'crypto';
 import { MongoMemoryServer } from 'mongodb-memory-server';
@@ -12,12 +13,14 @@ if (!process.env.JWT_REFRESH_SECRET) {
 }
 
 async function startInMemoryDev() {
-  const [{ connectDatabase }, { env }, { createApp }, { seedDatabase }] = await Promise.all([
-    import('./config/db'),
-    import('./config/env'),
-    import('./app'),
-    import('./seed/seedRunner'),
-  ]);
+  const [{ connectDatabase }, { env }, { createApp }, { seedDatabase }, { initSocketServer }] =
+    await Promise.all([
+      import('./config/db'),
+      import('./config/env'),
+      import('./app'),
+      import('./seed/seedRunner'),
+      import('./config/socket'),
+    ]);
 
   const mongoServer = await MongoMemoryServer.create();
   const uri = mongoServer.getUri();
@@ -34,9 +37,12 @@ async function startInMemoryDev() {
   });
 
   const app = createApp();
-  const server = app.listen(env.PORT, () => {
+  const server = http.createServer(app);
+  initSocketServer(server);
+
+  server.listen(env.PORT, () => {
     console.log('======================================================');
-    console.log(`🚀 ANMOL MOBILE API running on http://localhost:${env.PORT}`);
+    console.log(`🚀 ANMOL MOBILE API + Socket.IO running on http://localhost:${env.PORT}`);
     console.log(`🗄️  MongoMemoryServer URI: ${uri}`);
     console.log(`📦 Seeded ${seeded.categoriesCount} categories & ${seeded.productsCreated} products`);
     console.log(`🔐 Admin Email: ${adminEmail}`);

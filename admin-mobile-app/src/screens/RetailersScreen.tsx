@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   View,
   Text,
@@ -13,6 +13,7 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { apiRequest } from '../api/client';
 import { Retailer } from '../types';
 import { COLORS } from '../theme/colors';
@@ -52,9 +53,11 @@ export function RetailersScreen() {
     }
   }, [statusFilter, search]);
 
-  useEffect(() => {
-    loadRetailers();
-  }, [loadRetailers]);
+  useFocusEffect(
+    useCallback(() => {
+      loadRetailers();
+    }, [loadRetailers])
+  );
 
   async function updateStatus(id: string, status: Retailer['status'], rejectionReason?: string) {
     try {

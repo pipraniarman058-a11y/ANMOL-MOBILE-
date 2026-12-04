@@ -9,6 +9,7 @@ import { generateOrderNumber, generateReceiptNumber } from '../utils/generators'
 import { debitCreditForOrder, reverseCreditForCancelledOrder } from './creditService';
 import { getRazorpayClient, verifyRazorpayPaymentSignature } from '../config/razorpay';
 import { isRazorpayConfigured, env } from '../config/env';
+import { emitProductUpdated } from '../config/socket';
 import { logAudit } from '../utils/audit';
 
 export interface OrderPricingSummary {
@@ -122,6 +123,12 @@ async function reserveStockAtomically(items: IOrderItem[]): Promise<void> {
       }
       reserved.push({ productId: item.product, quantity: item.quantity });
     }
+    const populatedProducts = await Product.find({
+      _id: { $in: reserved.map((r) => r.productId) },
+    }).populate('category', 'name slug');
+    for (const p of populatedProducts) {
+      emitProductUpdated(p.toObject());
+    }
   } catch (err) {
     // Rollback already reserved items on partial failure
     for (const r of reserved) {
@@ -133,7 +140,14 @@ async function reserveStockAtomically(items: IOrderItem[]): Promise<void> {
 
 async function restoreStock(items: IOrderItem[]): Promise<void> {
   for (const item of items) {
-    await Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } });
+    const restored = await Product.findByIdAndUpdate(
+      item.product,
+      { $inc: { stock: item.quantity } },
+      { new: true }
+    ).populate('category', 'name slug');
+    if (restored) {
+      emitProductUpdated(restored.toObject());
+    }
   }
 }
 

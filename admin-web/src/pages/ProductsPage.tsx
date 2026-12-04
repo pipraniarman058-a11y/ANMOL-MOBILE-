@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Upload, Trash2, Edit2 } from 'lucide-react';
-import { apiRequest } from '../api/client';
+import { io } from 'socket.io-client';
+import { apiRequest, getStoredTokens } from '../api/client';
 import { Category, Product } from '../types';
 
 const emptyProductForm = {
@@ -56,6 +57,27 @@ export function ProductsPage() {
   useEffect(() => {
     loadAll();
   }, [catFilter]);
+
+  useEffect(() => {
+    const { accessToken } = getStoredTokens();
+    if (!accessToken) return;
+    const socket = io(import.meta.env.VITE_API_URL || '/', {
+      auth: { token: accessToken },
+      transports: ['websocket', 'polling'],
+    });
+    socket.on('product:created', ({ product }: { product: Product }) => {
+      setProducts((prev) => (prev.some((p) => p._id === product._id) ? prev : [product, ...prev]));
+    });
+    socket.on('product:updated', ({ product }: { product: Product }) => {
+      setProducts((prev) => prev.map((p) => (p._id === product._id ? product : p)));
+    });
+    socket.on('product:deleted', ({ productId }: { productId: string }) => {
+      setProducts((prev) => prev.filter((p) => p._id !== productId));
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
 
   function openCreate() {
     setEditingProduct(null);

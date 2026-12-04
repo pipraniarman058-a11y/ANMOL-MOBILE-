@@ -6,6 +6,12 @@ export const API_BASE_URL =
     ? 'http://localhost:5000'
     : process.env.EXPO_PUBLIC_API_URL || 'http://10.204.244.171:5000';
 
+export function resolveImageUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 const ACCESS_KEY = 'anmol_admin_app_access';
 const REFRESH_KEY = 'anmol_admin_app_refresh';
 const USER_KEY = 'anmol_admin_app_user';
@@ -77,8 +83,9 @@ export async function apiRequest<T = unknown>(
   retry = true
 ): Promise<T> {
   const { accessToken } = await getAdminSession();
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers as Record<string, string> | undefined),
   };
 
