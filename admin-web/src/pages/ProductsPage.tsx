@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Upload, Trash2, Edit2 } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { apiRequest, getStoredTokens } from '../api/client';
+import { apiRequest, getStoredTokens, resolveImageUrl } from '../api/client';
 import { Category, Product } from '../types';
 
 const emptyProductForm = {
@@ -276,7 +276,7 @@ export function ProductsPage() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           {p.images[0]?.url ? (
                             <img
-                              src={p.images[0].url}
+                              src={resolveImageUrl(p.images[0].url)}
                               alt={p.name}
                               style={{
                                 width: 42,

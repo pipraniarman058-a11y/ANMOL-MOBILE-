@@ -1,5 +1,11 @@
 const API_BASE = import.meta.env.VITE_API_URL || '';
 
+export function resolveImageUrl(url?: string): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith('http://') || url.startsWith('https://')) return url;
+  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
 const ACCESS_KEY = 'anmol_admin_access_token';
 const REFRESH_KEY = 'anmol_admin_refresh_token';
 const ADMIN_KEY = 'anmol_admin_user';
