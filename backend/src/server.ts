@@ -13,21 +13,24 @@ async function startServer() {
     console.log('✅ MongoDB connected');
 
     if (env.SEED_ADMIN_EMAIL && env.SEED_ADMIN_PASSWORD) {
-      const normalizedEmail = env.SEED_ADMIN_EMAIL.toLowerCase();
+      const normalizedEmail = env.SEED_ADMIN_EMAIL.trim().toLowerCase();
+      const seedPassword = env.SEED_ADMIN_PASSWORD.trim();
       const adminCount = await Admin.countDocuments();
       if (adminCount === 0) {
         const seeded = await seedDatabase({
           adminName: env.SEED_ADMIN_NAME,
           adminEmail: normalizedEmail,
-          adminPassword: env.SEED_ADMIN_PASSWORD,
+          adminPassword: seedPassword,
         });
         console.log(
           `📦 Bootstrapped production DB: ${seeded.categoriesCount} categories, ${seeded.productsCreated} products`
         );
       } else {
-        const existingAdmin = await Admin.findOne({ email: normalizedEmail });
+        const existingAdmin = await Admin.findOne({ email: normalizedEmail }).select(
+          '+passwordHash'
+        );
         if (!existingAdmin) {
-          const passwordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12);
+          const passwordHash = await bcrypt.hash(seedPassword, 12);
           await Admin.create({
             name: env.SEED_ADMIN_NAME,
             email: normalizedEmail,
@@ -37,10 +40,11 @@ async function startServer() {
           });
           console.log(`🔐 Created admin account for ${normalizedEmail}`);
         } else if (
-          env.SEED_ADMIN_PASSWORD.length >= 6 &&
-          !(await bcrypt.compare(env.SEED_ADMIN_PASSWORD, existingAdmin.passwordHash))
+          seedPassword.length >= 6 &&
+          (!existingAdmin.passwordHash ||
+            !(await bcrypt.compare(seedPassword, existingAdmin.passwordHash)))
         ) {
-          existingAdmin.passwordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12);
+          existingAdmin.passwordHash = await bcrypt.hash(seedPassword, 12);
           existingAdmin.isActive = true;
           await existingAdmin.save();
           console.log(`🔐 Synced admin password from SEED_ADMIN_PASSWORD for ${normalizedEmail}`);
