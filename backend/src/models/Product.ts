@@ -73,7 +73,8 @@ const productSchema = new Schema<IProduct>(
     },
     description: {
       type: String,
-      required: true,
+      required: false,
+      default: '',
       trim: true,
       maxlength: 2000,
     },

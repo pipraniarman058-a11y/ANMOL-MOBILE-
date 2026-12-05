@@ -475,10 +475,10 @@ export function ProductsPage() {
               </div>
 
               <div className="form-field full">
-                <label className="form-label">Description</label>
+                <label className="form-label">Description (Optional)</label>
                 <textarea
                   rows={3}
-                  required
+                  placeholder="Optional product highlights or specs..."
                   className="textarea"
                   value={form.description}
                   onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}

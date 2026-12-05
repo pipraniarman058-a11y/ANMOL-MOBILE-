@@ -9,8 +9,18 @@ export function validateBody<T>(schema: ZodSchema<T>) {
       next();
     } catch (err) {
       if (err instanceof ZodError) {
+        const fieldErrors = err.flatten().fieldErrors;
+        const summary = Object.entries(fieldErrors)
+          .map(([field, msgs]) => `${field}: ${(msgs || []).join(', ')}`)
+          .filter(Boolean)
+          .join(' | ');
         next(
-          new AppError('Validation failed', 400, 'VALIDATION_ERROR', err.flatten().fieldErrors)
+          new AppError(
+            summary ? `Validation failed: ${summary}` : 'Validation failed',
+            400,
+            'VALIDATION_ERROR',
+            fieldErrors
+          )
         );
         return;
       }

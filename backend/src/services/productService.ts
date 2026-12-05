@@ -12,11 +12,11 @@ import { logAudit } from '../utils/audit';
 import { AppError } from '../utils/errors';
 
 export const productInputSchema = z.object({
-  name: z.string().trim().min(2).max(160),
-  sku: z.string().trim().min(2).max(50).toUpperCase(),
-  brand: z.string().trim().min(1).max(80).default('ANMOL'),
-  category: z.string().regex(/^[0-9a-fA-F]{24}$/),
-  description: z.string().trim().min(5).max(2000),
+  name: z.string().trim().min(2, 'Product name must be at least 2 characters').max(160),
+  sku: z.string().trim().min(1, 'SKU code is required').max(50).toUpperCase(),
+  brand: z.string().trim().min(1, 'Brand is required').max(80).default('ANMOL'),
+  category: z.string().regex(/^[0-9a-fA-F]{24}$/, 'Please select a valid category'),
+  description: z.string().trim().max(2000).optional().default(''),
   wholesalePrice: z.coerce.number().min(0),
   mrp: z.coerce.number().min(0),
   gstPercent: z.coerce.number().min(0).max(28).default(18),

@@ -87,7 +87,15 @@ export async function apiRequest<T = unknown>(
 
   const json = await res.json().catch(() => ({}));
   if (!res.ok || !json.success) {
-    throw new Error(json?.error?.message || `Request failed (${res.status})`);
+    const baseMsg = json?.error?.message || `Request failed (${res.status})`;
+    const details = json?.error?.details;
+    if (details && typeof details === 'object' && !baseMsg.includes(':')) {
+      const detailText = Object.entries(details as Record<string, string[] | undefined>)
+        .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`)
+        .join(' | ');
+      if (detailText) throw new Error(`${baseMsg} (${detailText})`);
+    }
+    throw new Error(baseMsg);
   }
 
   return json.data as T;
