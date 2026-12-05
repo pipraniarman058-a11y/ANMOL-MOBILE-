@@ -1,5 +1,6 @@
 import http from 'http';
 import { env } from './config/env';
+import bcrypt from 'bcryptjs';
 import { connectDatabase } from './config/db';
 import { initSocketServer } from './config/socket';
 import { createApp } from './app';
@@ -12,16 +13,38 @@ async function startServer() {
     console.log('✅ MongoDB connected');
 
     if (env.SEED_ADMIN_EMAIL && env.SEED_ADMIN_PASSWORD) {
+      const normalizedEmail = env.SEED_ADMIN_EMAIL.toLowerCase();
       const adminCount = await Admin.countDocuments();
       if (adminCount === 0) {
         const seeded = await seedDatabase({
           adminName: env.SEED_ADMIN_NAME,
-          adminEmail: env.SEED_ADMIN_EMAIL,
+          adminEmail: normalizedEmail,
           adminPassword: env.SEED_ADMIN_PASSWORD,
         });
         console.log(
           `📦 Bootstrapped production DB: ${seeded.categoriesCount} categories, ${seeded.productsCreated} products`
         );
+      } else {
+        const existingAdmin = await Admin.findOne({ email: normalizedEmail });
+        if (!existingAdmin) {
+          const passwordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12);
+          await Admin.create({
+            name: env.SEED_ADMIN_NAME,
+            email: normalizedEmail,
+            passwordHash,
+            role: 'SUPER_ADMIN',
+            isActive: true,
+          });
+          console.log(`🔐 Created admin account for ${normalizedEmail}`);
+        } else if (
+          env.SEED_ADMIN_PASSWORD.length >= 6 &&
+          !(await bcrypt.compare(env.SEED_ADMIN_PASSWORD, existingAdmin.passwordHash))
+        ) {
+          existingAdmin.passwordHash = await bcrypt.hash(env.SEED_ADMIN_PASSWORD, 12);
+          existingAdmin.isActive = true;
+          await existingAdmin.save();
+          console.log(`🔐 Synced admin password from SEED_ADMIN_PASSWORD for ${normalizedEmail}`);
+        }
       }
     }
 

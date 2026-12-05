@@ -19,8 +19,8 @@ export async function seedDatabase(params: {
   if (!params.adminEmail || !params.adminPassword) {
     throw new Error('Admin email and password are required for seeding.');
   }
-  if (params.adminPassword.length < 10) {
-    throw new Error('Admin password must be at least 10 characters long.');
+  if (params.adminPassword.length < 6) {
+    throw new Error('Admin password must be at least 6 characters long.');
   }
 
   let adminCreated = false;
