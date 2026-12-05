@@ -16,9 +16,12 @@ const envSchema = z.object({
 
   OTP_EXPIRY_MINUTES: z.coerce.number().int().positive().default(5),
   OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
-  SMS_PROVIDER: z.enum(['console', 'msg91']).default('console'),
+  SMS_PROVIDER: z.enum(['console', 'demo', 'msg91']).default('console'),
   MSG91_AUTH_KEY: z.string().optional().default(''),
   MSG91_TEMPLATE_ID: z.string().optional().default(''),
+  SEED_ADMIN_NAME: z.string().optional().default('ANMOL MOBILE Admin'),
+  SEED_ADMIN_EMAIL: z.string().optional().default(''),
+  SEED_ADMIN_PASSWORD: z.string().optional().default(''),
 
   CLOUDINARY_CLOUD_NAME: z.string().optional().default(''),
   CLOUDINARY_API_KEY: z.string().optional().default(''),

@@ -1,0 +1,25 @@
+{
+  "name": "ANMOL MOBILE — Wholesale B2B",
+  "short_name": "ANMOL MOBILE",
+  "description": "Mobile Accessories Wholesale App for Verified Retailers",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#061326",
+  "theme_color": "#0b1f3a",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

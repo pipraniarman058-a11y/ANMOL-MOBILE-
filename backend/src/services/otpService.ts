@@ -42,7 +42,7 @@ export async function sendOtpToMobile(mobile: string): Promise<{
     if (!response.ok) {
       throw new AppError('Failed to dispatch OTP via SMS gateway', 502, 'SMS_SEND_FAILED');
     }
-  } else if (env.NODE_ENV !== 'production') {
+  } else if (env.NODE_ENV !== 'production' || env.SMS_PROVIDER === 'demo') {
     console.info(`[ANMOL MOBILE DEV OTP] Mobile: ${mobile} | OTP: ${otp}`);
   } else {
     throw new AppError(
@@ -54,7 +54,9 @@ export async function sendOtpToMobile(mobile: string): Promise<{
 
   return {
     expiresInMinutes: env.OTP_EXPIRY_MINUTES,
-    ...(env.NODE_ENV === 'development' && env.SMS_PROVIDER === 'console' ? { devOtp: otp } : {}),
+    ...(env.SMS_PROVIDER === 'demo' || (env.NODE_ENV === 'development' && env.SMS_PROVIDER === 'console')
+      ? { devOtp: otp }
+      : {}),
   };
 }
 
