@@ -39,7 +39,7 @@ export function OrdersScreen({ navigation }: { navigation: any }) {
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <View style={styles.header}>
         <Text style={styles.title}>Order History</Text>
-        <Text style={styles.sub}>Tap any wholesale order to track live dispatch status</Text>
+        <Text style={styles.sub}>Tap any wholesale order to view items & status</Text>
       </View>
 
       {loading && orders.length === 0 ? (
@@ -70,7 +70,7 @@ export function OrdersScreen({ navigation }: { navigation: any }) {
           renderItem={({ item }) => (
             <TouchableOpacity
               style={styles.card}
-              onPress={() => navigation.navigate('OrderTracking', { orderId: item._id })}
+              onPress={() => navigation.navigate('OrderDetail', { orderId: item._id })}
             >
               <View style={styles.rowBetween}>
                 <Text style={styles.orderNum}>{item.orderNumber}</Text>
@@ -84,7 +84,7 @@ export function OrdersScreen({ navigation }: { navigation: any }) {
               </Text>
               <View style={[styles.rowBetween, { marginTop: 10 }]}>
                 <Text style={styles.amount}>₹{item.totalAmount.toLocaleString('en-IN')}</Text>
-                <Text style={styles.trackLink}>View Details & Track →</Text>
+                <Text style={styles.trackLink}>View Details →</Text>
               </View>
             </TouchableOpacity>
           )}

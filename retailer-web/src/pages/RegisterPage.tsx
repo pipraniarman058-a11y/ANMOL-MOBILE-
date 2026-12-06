@@ -192,15 +192,6 @@ export function RegisterPage() {
                 />
               </div>
               <div>
-                <label className="field-label">GSTIN (Optional)</label>
-                <input
-                  className="input"
-                  placeholder="15-digit GSTIN"
-                  value={form.gstin}
-                  onChange={(e) => updateField('gstin', e.target.value.toUpperCase())}
-                />
-              </div>
-              <div>
                 <label className="field-label">Years in Business</label>
                 <input
                   className="input"

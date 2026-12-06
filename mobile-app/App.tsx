@@ -5,6 +5,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from './src/context/AuthContext';
 import { CartProvider } from './src/context/CartContext';
 import { SocketProvider } from './src/context/SocketContext';
+import { WishlistProvider } from './src/context/WishlistContext';
 import { RootNavigator } from './src/navigation/RootNavigator';
 
 if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -27,10 +28,12 @@ export default function App() {
     <SafeAreaProvider>
       <AuthProvider>
         <SocketProvider>
-          <CartProvider>
-            <StatusBar style="light" />
-            <RootNavigator />
-          </CartProvider>
+          <WishlistProvider>
+            <CartProvider>
+              <StatusBar style="dark" />
+              <RootNavigator />
+            </CartProvider>
+          </WishlistProvider>
         </SocketProvider>
       </AuthProvider>
     </SafeAreaProvider>

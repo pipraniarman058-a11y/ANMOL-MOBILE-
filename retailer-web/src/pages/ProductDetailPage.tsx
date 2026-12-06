@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, ShoppingCart, Zap, PackageCheck, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ShoppingCart, Zap, PackageCheck, ShieldCheck, Heart } from 'lucide-react';
 import { apiRequest, resolveImageUrl } from '../api/client';
 import { Product } from '../types';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useSocket } from '../context/SocketContext';
 import { formatCurrency } from '../utils/categoryVisuals';
 
@@ -11,6 +12,7 @@ export function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { addToCart } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const { subscribe } = useSocket();
 
   const [product, setProduct] = useState<Product | null>(null);
@@ -195,9 +197,19 @@ export function ProductDetailPage() {
               </div>
             )}
             {marginPct > 0 && <span className="badge badge-success">{marginPct}% Retailer Margin</span>}
-            <span style={{ fontSize: 12, color: '#64748b', marginLeft: 'auto' }}>
-              GST: {product.gstPercent}% extra
-            </span>
+            <button
+              type="button"
+              className="btn btn-outline"
+              style={{ marginLeft: 'auto', padding: '7px 12px', fontSize: 12.5 }}
+              onClick={() => toggleWishlist(product)}
+            >
+              <Heart
+                size={15}
+                color={isWishlisted(product._id) ? '#ef4444' : '#0b1f3a'}
+                fill={isWishlisted(product._id) ? '#ef4444' : 'none'}
+              />
+              <span>{isWishlisted(product._id) ? 'Wishlisted' : 'Save'}</span>
+            </button>
           </div>
 
           <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: 13.5, fontWeight: 700 }}>

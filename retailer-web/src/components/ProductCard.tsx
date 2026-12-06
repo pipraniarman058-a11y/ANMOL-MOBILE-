@@ -1,17 +1,20 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ShoppingCart, PackageCheck } from 'lucide-react';
+import { ShoppingCart, PackageCheck, Heart } from 'lucide-react';
 import { Product } from '../types';
 import { resolveImageUrl } from '../api/client';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { formatCurrency } from '../utils/categoryVisuals';
 
 interface ProductCardProps {
   product: Product;
+  badgeText?: string;
 }
 
-export function ProductCard({ product }: ProductCardProps) {
+export function ProductCard({ product, badgeText }: ProductCardProps) {
   const { addToCart } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const [adding, setAdding] = useState(false);
 
   const imgSrc = resolveImageUrl(product.images?.[0]?.url);
@@ -20,6 +23,7 @@ export function ProductCard({ product }: ProductCardProps) {
       ? Math.round(((product.mrp - product.wholesalePrice) / product.mrp) * 100)
       : 0;
   const outOfStock = product.stock <= 0;
+  const saved = isWishlisted(product._id);
 
   async function handleAdd(e: React.MouseEvent) {
     e.preventDefault();
@@ -30,6 +34,12 @@ export function ProductCard({ product }: ProductCardProps) {
     setAdding(false);
   }
 
+  function handleWishlist(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleWishlist(product);
+  }
+
   return (
     <Link to={`/products/${product._id}`} className="product-card">
       <div className="product-thumb">
@@ -38,14 +48,40 @@ export function ProductCard({ product }: ProductCardProps) {
         ) : (
           <div style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>ANMOL MOBILE</div>
         )}
-        {marginPct > 0 && (
+        {(badgeText || marginPct > 0) && (
           <span
             className="badge badge-orange"
-            style={{ position: 'absolute', top: 10, left: 10, background: '#ff5722', color: '#fff' }}
+            style={{
+              position: 'absolute',
+              top: 10,
+              left: 10,
+              background: badgeText ? '#0b1f3a' : '#ff5722',
+              color: '#fff',
+            }}
           >
-            {marginPct}% MARGIN
+            {badgeText || `${marginPct}% OFF`}
           </span>
         )}
+        <button
+          type="button"
+          onClick={handleWishlist}
+          aria-label="Toggle wishlist"
+          style={{
+            position: 'absolute',
+            top: 9,
+            right: 9,
+            width: 32,
+            height: 32,
+            borderRadius: 999,
+            border: '1px solid #e2e8f0',
+            background: 'rgba(255,255,255,0.92)',
+            display: 'grid',
+            placeItems: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <Heart size={15} color={saved ? '#ef4444' : '#0b1f3a'} fill={saved ? '#ef4444' : 'none'} />
+        </button>
       </div>
 
       <div className="product-body">

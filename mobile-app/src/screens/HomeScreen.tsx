@@ -40,7 +40,7 @@ interface HomeData {
 
 export function HomeScreen({ navigation }: { navigation: any }) {
   const { retailer } = useAuth();
-  const { fetchCart, addToCart } = useCart();
+  const { cart, fetchCart, addToCart } = useCart();
   const { subscribeProducts } = useSocket();
   const [data, setData] = useState<HomeData | null>(null);
   const [searchText, setSearchText] = useState('');
@@ -90,10 +90,7 @@ export function HomeScreen({ navigation }: { navigation: any }) {
             event,
             { prependIfNew: true }
           ),
-          topSellingProducts: applyProductSyncToList(
-            prev.topSellingProducts || [],
-            event
-          ),
+          topSellingProducts: applyProductSyncToList(prev.topSellingProducts || [], event),
         };
       });
     });
@@ -139,11 +136,6 @@ export function HomeScreen({ navigation }: { navigation: any }) {
       const result = await FileSystem.downloadAsync(`${API_BASE_URL}/api/catalog/pdf`, fileUri, {
         headers: { Authorization: `Bearer ${accessToken}` },
       });
-
-      if (result.status !== 200) {
-        throw new Error('Failed to download catalog PDF');
-      }
-
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(result.uri, {
           mimeType: 'application/pdf',
@@ -165,38 +157,60 @@ export function HomeScreen({ navigation }: { navigation: any }) {
     });
   }
 
-  const newLaunching = data?.newLaunchingProducts || data?.latestProducts || [];
-  const topSelling = data?.topSellingProducts || data?.featuredProducts || [];
+  const trending = data?.topSellingProducts?.slice(0, 6) || data?.featuredProducts || [];
+  const newArrivals = data?.newLaunchingProducts || data?.latestProducts || [];
+  const bestSelling = data?.topSellingProducts || data?.featuredProducts || [];
+  const specialDeals = [...(data?.featuredProducts || [])].sort(
+    (a, b) => (b.mrp - b.wholesalePrice) - (a.mrp - a.wholesalePrice)
+  );
+  const recentlyAdded = data?.latestProducts || [];
   const initialLetter = (retailer?.shopName || retailer?.ownerName || 'A')
     .trim()
     .charAt(0)
     .toUpperCase();
 
   return (
-    <View style={{ flex: 1, backgroundColor: '#F8FAFC' }}>
-      {/* Clean White Header matching MAKPOWER reference */}
+    <View style={{ flex: 1, backgroundColor: '#F4F7FC' }}>
+      {/* Premium Header */}
       <View style={styles.topHeader}>
         <View style={styles.brandRow}>
-          <View style={styles.logoDiamond}>
-            <Text style={styles.logoText}>A</Text>
+          <View style={styles.logoMark}>
+            <Text style={styles.logoText}>AM</Text>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
-            <Text style={styles.brandNavy}>ANMOL </Text>
-            <Text style={styles.brandOrange}>MOBILE</Text>
+          <View>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline' }}>
+              <Text style={styles.brandNavy}>ANMOL </Text>
+              <Text style={styles.brandOrange}>MOBILE</Text>
+            </View>
+            <Text style={styles.brandTag}>DIRECT B2B WHOLESALE</Text>
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.avatarCircle}
-          onPress={() => navigation.navigate('More')}
-        >
-          <Text style={styles.avatarLetter}>{initialLetter}</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <TouchableOpacity style={styles.iconBtn} onPress={() => navigation.navigate('Cart')}>
+            <Ionicons name="cart-outline" size={20} color={COLORS.navy} />
+            {cart.items.length > 0 && (
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>{cart.items.length}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.avatarCircle}
+            onPress={() => navigation.navigate('Account')}
+          >
+            <Text style={styles.avatarLetter}>{initialLetter}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading && !data ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={COLORS.orange} />
+          <Text style={{ marginTop: 10, color: COLORS.textMuted, fontWeight: '600' }}>
+            Loading ANMOL MOBILE catalog...
+          </Text>
         </View>
       ) : (
         <ScrollView
@@ -209,14 +223,15 @@ export function HomeScreen({ navigation }: { navigation: any }) {
               }}
             />
           }
-          contentContainerStyle={{ paddingBottom: 28 }}
+          contentContainerStyle={{ paddingBottom: 32 }}
         >
-          {/* Large Pill Search Bar */}
+          {/* Modern Search Bar */}
           <View style={styles.searchContainer}>
             <View style={styles.searchBar}>
+              <Ionicons name="search-outline" size={19} color="#64748B" style={{ marginLeft: 4 }} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Search for products..."
+                placeholder="Search earbuds, covers, chargers, SKU..."
                 placeholderTextColor="#94A3B8"
                 value={searchText}
                 onChangeText={setSearchText}
@@ -224,43 +239,12 @@ export function HomeScreen({ navigation }: { navigation: any }) {
                 onSubmitEditing={handleSearchSubmit}
               />
               <TouchableOpacity style={styles.searchIconBtn} onPress={handleSearchSubmit}>
-                <Ionicons name="search" size={18} color={COLORS.orange} />
+                <Ionicons name="arrow-forward" size={17} color={COLORS.white} />
               </TouchableOpacity>
             </View>
           </View>
 
-          {/* Circular Category Icons Strip */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.circleCatRow}
-          >
-            {data?.categories.map((cat) => (
-              <TouchableOpacity
-                key={cat._id}
-                style={styles.circleCatItem}
-                onPress={() =>
-                  navigation.navigate('ProductList', {
-                    categorySlug: cat.slug,
-                    categoryName: cat.name,
-                  })
-                }
-              >
-                <View style={styles.circleIcon}>
-                  <Ionicons
-                    name={(cat.icon as keyof typeof Ionicons.glyphMap) || 'cube-outline'}
-                    size={26}
-                    color={COLORS.navy}
-                  />
-                </View>
-                <Text style={styles.circleCatName} numberOfLines={1}>
-                  {cat.name}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-
-          {/* Promotional Image/Gradient Slider with SHOP NOW */}
+          {/* Promotional Banner Carousel */}
           <ScrollView
             horizontal
             pagingEnabled
@@ -297,10 +281,10 @@ export function HomeScreen({ navigation }: { navigation: any }) {
                       }
                     }}
                   >
-                    <Text style={styles.shopNowText}>SHOP NOW</Text>
+                    <Text style={styles.shopNowText}>SHOP NOW →</Text>
                   </TouchableOpacity>
                   <View style={styles.promoSpecs}>
-                    <Ionicons name="shield-checkmark-outline" size={16} color="rgba(255,255,255,0.8)" />
+                    <Ionicons name="shield-checkmark-outline" size={16} color="rgba(255,255,255,0.85)" />
                     <Text style={styles.promoSpecText}>Wholesale Verified</Text>
                   </View>
                 </View>
@@ -310,14 +294,51 @@ export function HomeScreen({ navigation }: { navigation: any }) {
 
           <View style={styles.dotsRow}>
             {data?.banners.map((_, idx) => (
-              <View
-                key={idx}
-                style={[styles.dot, activeSlide === idx && styles.dotActive]}
-              />
+              <View key={idx} style={[styles.dot, activeSlide === idx && styles.dotActive]} />
             ))}
           </View>
 
-          {/* 3-Card Quick Action Grid (Product PDF | New Launching | Featured) matching MAKPOWER */}
+          {/* Categories Strip */}
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleWrap}>
+              <View style={styles.sectionAccentBar} />
+              <Text style={styles.sectionTitle}>Accessory Categories</Text>
+            </View>
+            <TouchableOpacity onPress={() => navigation.navigate('Categories')}>
+              <Text style={styles.seeAll}>All Categories →</Text>
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.circleCatRow}
+          >
+            {data?.categories.map((cat) => (
+              <TouchableOpacity
+                key={cat._id}
+                style={styles.circleCatItem}
+                onPress={() =>
+                  navigation.navigate('ProductList', {
+                    categorySlug: cat.slug,
+                    categoryName: cat.name,
+                  })
+                }
+              >
+                <View style={styles.circleIcon}>
+                  <Ionicons
+                    name={(cat.icon as keyof typeof Ionicons.glyphMap) || 'cube-outline'}
+                    size={26}
+                    color={COLORS.navy}
+                  />
+                </View>
+                <Text style={styles.circleCatName} numberOfLines={1}>
+                  {cat.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {/* Quick Wholesale Shortcuts (Catalog PDF + Schemes + Deals) */}
           <View style={styles.quickCardsRow}>
             <TouchableOpacity
               style={[styles.quickCard, { backgroundColor: '#FFF7F5' }]}
@@ -328,68 +349,70 @@ export function HomeScreen({ navigation }: { navigation: any }) {
                 {downloadingPdf ? (
                   <ActivityIndicator size="small" color={COLORS.orange} />
                 ) : (
-                  <Ionicons name="document-text" size={22} color={COLORS.orange} />
+                  <Ionicons name="document-text" size={21} color={COLORS.orange} />
                 )}
               </View>
-              <Text style={styles.quickCardTitle}>Product PDF</Text>
-              <Text style={[styles.quickCardLink, { color: COLORS.orange }]}>
-                ↓ Download &gt;
-              </Text>
+              <Text style={styles.quickCardTitle}>Price List PDF</Text>
+              <Text style={[styles.quickCardLink, { color: COLORS.orange }]}>Download &gt;</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               style={[styles.quickCard, { backgroundColor: '#FFFBF2' }]}
-              onPress={() => navigation.navigate('ProductList')}
+              onPress={() => navigation.navigate('Schemes')}
             >
               <View style={[styles.quickIconBox, { backgroundColor: '#FDECC8' }]}>
-                <Ionicons name="rocket" size={22} color="#D97706" />
+                <Ionicons name="gift" size={21} color="#D97706" />
               </View>
-              <Text style={styles.quickCardTitle}>New Launching</Text>
-              <Text style={[styles.quickCardLink, { color: '#D97706' }]}>Explore &gt;</Text>
+              <Text style={styles.quickCardTitle}>Schemes</Text>
+              <Text style={[styles.quickCardLink, { color: '#D97706' }]}>
+                {data?.activeSchemesCount || 0} Active &gt;
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.quickCard, { backgroundColor: '#FFF5F5' }]}
-              onPress={() => navigation.navigate('ProductList', { featuredOnly: true })}
+              style={[styles.quickCard, { backgroundColor: '#EEF4FF' }]}
+              onPress={() => navigation.navigate('CreditDashboard')}
             >
-              <View style={[styles.quickIconBox, { backgroundColor: COLORS.orange }]}>
-                <Ionicons name="flame" size={22} color={COLORS.white} />
+              <View style={[styles.quickIconBox, { backgroundColor: COLORS.navy }]}>
+                <Ionicons name="wallet" size={21} color={COLORS.white} />
               </View>
-              <Text style={styles.quickCardTitle}>Featured SKUs</Text>
-              <Text style={[styles.quickCardLink, { color: COLORS.orange }]}>
-                View Products &gt;
-              </Text>
+              <Text style={styles.quickCardTitle}>Udhaar Limit</Text>
+              <Text style={[styles.quickCardLink, { color: COLORS.navy }]}>View Ledger &gt;</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Top Selling Products */}
+          {/* Trending Products */}
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrap}>
               <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>Top Selling Products</Text>
+              <Text style={styles.sectionTitle}>Trending Products</Text>
             </View>
             <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
               <Text style={styles.seeAll}>View All →</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.gridTwo}>
-            {topSelling.slice(0, 4).map((p) => (
-              <View key={p._id} style={{ width: '48.5%' }}>
-                <ProductCard
-                  product={p}
-                  badgeText="TOP SELLER"
-                  onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
-                  onQuickAdd={() => quickAdd(p)}
-                />
-              </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 14 }}
+          >
+            {trending.map((p) => (
+              <ProductCard
+                key={p._id}
+                product={p}
+                compact
+                badgeText="TRENDING"
+                onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                onQuickAdd={() => quickAdd(p)}
+              />
             ))}
-          </View>
+          </ScrollView>
 
-          {/* New Launching Products */}
+          {/* New Arrivals */}
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrap}>
               <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>New Launching</Text>
+              <Text style={styles.sectionTitle}>New Arrivals</Text>
             </View>
             <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
               <Text style={styles.seeAll}>Explore →</Text>
@@ -400,7 +423,7 @@ export function HomeScreen({ navigation }: { navigation: any }) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 14 }}
           >
-            {newLaunching.map((p) => (
+            {newArrivals.map((p) => (
               <ProductCard
                 key={p._id}
                 product={p}
@@ -412,33 +435,82 @@ export function HomeScreen({ navigation }: { navigation: any }) {
             ))}
           </ScrollView>
 
-          {/* Featured Products */}
+          {/* Best-Selling Products (2-Column HD Grid) */}
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrap}>
               <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>Featured Products</Text>
+              <Text style={styles.sectionTitle}>Best-Selling Products</Text>
             </View>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('ProductList', { featuredOnly: true })}
-            >
+            <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
               <Text style={styles.seeAll}>See All →</Text>
             </TouchableOpacity>
           </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 14 }}
-          >
-            {data?.featuredProducts.map((p) => (
-              <ProductCard
-                key={p._id}
-                product={p}
-                compact
-                onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
-                onQuickAdd={() => quickAdd(p)}
-              />
+          <View style={styles.gridTwo}>
+            {bestSelling.slice(0, 4).map((p) => (
+              <View key={p._id} style={{ width: '48.5%' }}>
+                <ProductCard
+                  product={p}
+                  badgeText="BESTSELLER"
+                  onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                  onQuickAdd={() => quickAdd(p)}
+                />
+              </View>
             ))}
-          </ScrollView>
+          </View>
+
+          {/* Special Wholesale Deals */}
+          {specialDeals.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleWrap}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.sectionTitle}>Special Wholesale Deals</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => navigation.navigate('ProductList', { featuredOnly: true })}
+                >
+                  <Text style={styles.seeAll}>Hot Deals →</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 14 }}
+              >
+                {specialDeals.map((p) => (
+                  <ProductCard
+                    key={p._id}
+                    product={p}
+                    compact
+                    onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                    onQuickAdd={() => quickAdd(p)}
+                  />
+                ))}
+              </ScrollView>
+            </>
+          )}
+
+          {/* Recently Added Products */}
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionTitleWrap}>
+              <View style={styles.sectionAccentBar} />
+              <Text style={styles.sectionTitle}>Recently Added</Text>
+            </View>
+            <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
+              <Text style={styles.seeAll}>All SKUs →</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.gridTwo}>
+            {recentlyAdded.slice(0, 4).map((p) => (
+              <View key={p._id} style={{ width: '48.5%' }}>
+                <ProductCard
+                  product={p}
+                  onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                  onQuickAdd={() => quickAdd(p)}
+                />
+              </View>
+            ))}
+          </View>
         </ScrollView>
       )}
     </View>
@@ -455,172 +527,185 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
+    borderBottomColor: '#E8EEF5',
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  logoDiamond: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
+  logoMark: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     backgroundColor: COLORS.orange,
     alignItems: 'center',
     justifyContent: 'center',
-    transform: [{ rotate: '45deg' }],
+    elevation: 3,
   },
-  logoText: {
-    color: COLORS.white,
-    fontWeight: '900',
-    fontSize: 16,
-    transform: [{ rotate: '-45deg' }],
+  logoText: { color: COLORS.white, fontWeight: '900', fontSize: 15 },
+  brandNavy: { color: COLORS.navy, fontSize: 18, fontWeight: '900', letterSpacing: 0.4 },
+  brandOrange: { color: COLORS.orange, fontSize: 18, fontWeight: '900', letterSpacing: 0.4 },
+  brandTag: { fontSize: 9.5, fontWeight: '800', color: COLORS.textMuted, letterSpacing: 0.8 },
+  iconBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
-  brandNavy: { color: COLORS.navy, fontSize: 19, fontWeight: '900', letterSpacing: 0.4 },
-  brandOrange: { color: COLORS.orange, fontSize: 19, fontWeight: '900', letterSpacing: 0.4 },
-  avatarCircle: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  cartBadge: {
+    position: 'absolute',
+    top: -2,
+    right: -2,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: COLORS.orange,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  cartBadgeText: { color: COLORS.white, fontSize: 10, fontWeight: '900' },
+  avatarCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: COLORS.navy,
     alignItems: 'center',
     justifyContent: 'center',
   },
   avatarLetter: { color: COLORS.white, fontSize: 15, fontWeight: '900' },
-  searchContainer: { paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  searchContainer: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: 12 },
   searchBar: {
-    backgroundColor: COLORS.white,
-    borderRadius: 999,
-    paddingLeft: 18,
-    paddingRight: 8,
-    paddingVertical: 6,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    elevation: 2,
+    backgroundColor: COLORS.white,
+    borderRadius: 16,
+    paddingLeft: 14,
+    paddingRight: 6,
+    height: 50,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    elevation: 3,
     shadowColor: COLORS.navyDark,
     shadowOpacity: 0.06,
     shadowRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    shadowOffset: { width: 0, height: 2 },
   },
-  searchInput: { flex: 1, fontSize: 14, color: COLORS.text, paddingVertical: 6 },
+  searchInput: { flex: 1, fontSize: 14, color: COLORS.text, marginLeft: 8 },
   searchIconBtn: {
-    backgroundColor: COLORS.orangeSoft,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: COLORS.orange,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  circleCatRow: { paddingHorizontal: 14, paddingVertical: 12, gap: 14 },
-  circleCatItem: { alignItems: 'center', width: 74 },
-  circleIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-    justifyContent: 'center',
-    elevation: 3,
-    shadowColor: COLORS.navyDark,
-    shadowOpacity: 0.08,
-    shadowRadius: 6,
-  },
-  circleCatName: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.text,
-    marginTop: 6,
-    textAlign: 'center',
   },
   promoSlide: {
-    borderRadius: 18,
-    padding: 18,
-    minHeight: 162,
+    borderRadius: 20,
+    padding: 20,
+    minHeight: 168,
     justifyContent: 'space-between',
+    elevation: 5,
+    shadowColor: COLORS.navyDark,
+    shadowOpacity: 0.16,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
   },
   promoBadge: {
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.18)',
-    paddingHorizontal: 9,
+    backgroundColor: COLORS.orange,
+    paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
   },
-  promoBadgeText: { color: COLORS.white, fontSize: 10, fontWeight: '800' },
-  promoTitle: { color: COLORS.white, fontSize: 18, fontWeight: '900', marginTop: 6 },
-  promoSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12, marginTop: 3 },
+  promoBadgeText: { color: COLORS.white, fontSize: 10, fontWeight: '900', letterSpacing: 0.6 },
+  promoTitle: { color: COLORS.white, fontSize: 20, fontWeight: '900', marginTop: 8 },
+  promoSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12.5, marginTop: 4, lineHeight: 18 },
   promoFooterRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 10,
+    marginTop: 14,
   },
   shopNowBtn: {
-    backgroundColor: 'rgba(255,255,255,0.22)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.45)',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 999,
+    backgroundColor: COLORS.white,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
-  shopNowText: { color: COLORS.white, fontWeight: '900', fontSize: 11 },
+  shopNowText: { color: COLORS.navy, fontWeight: '900', fontSize: 12 },
   promoSpecs: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  promoSpecText: { color: 'rgba(255,255,255,0.82)', fontSize: 11, fontWeight: '600' },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 10,
-  },
+  promoSpecText: { color: 'rgba(255,255,255,0.88)', fontSize: 11, fontWeight: '700' },
+  dotsRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10, marginBottom: 4 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#CBD5E1' },
-  dotActive: { width: 22, backgroundColor: COLORS.orange },
-  quickCardsRow: {
-    flexDirection: 'row',
-    paddingHorizontal: 14,
-    gap: 10,
-    marginTop: 16,
-  },
-  quickCard: {
-    flex: 1,
-    borderRadius: 16,
-    paddingVertical: 14,
-    paddingHorizontal: 8,
+  dotActive: { width: 20, backgroundColor: COLORS.orange },
+  circleCatRow: { paddingHorizontal: 14, gap: 14, paddingBottom: 8 },
+  circleCatItem: { alignItems: 'center', width: 72 },
+  circleIcon: {
+    width: 62,
+    height: 62,
+    borderRadius: 20,
+    backgroundColor: COLORS.white,
     alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
     elevation: 2,
     shadowColor: COLORS.navyDark,
     shadowOpacity: 0.05,
     shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  circleCatName: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.navy,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  quickCardsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 14,
+    marginTop: 12,
+  },
+  quickCard: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 12,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#E8EEF5',
+    elevation: 2,
   },
   quickIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 8,
   },
-  quickCardTitle: { fontSize: 12, fontWeight: '800', color: COLORS.text, textAlign: 'center' },
-  quickCardLink: { fontSize: 11, fontWeight: '800', marginTop: 4 },
+  quickCardTitle: { fontSize: 12, fontWeight: '800', color: COLORS.navy },
+  quickCardLink: { fontSize: 11, fontWeight: '800', marginTop: 3 },
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 14,
     marginTop: 22,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   sectionTitleWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sectionAccentBar: { width: 4, height: 18, borderRadius: 2, backgroundColor: COLORS.orange },
   sectionTitle: { fontSize: 17, fontWeight: '900', color: COLORS.navy },
-  seeAll: { fontSize: 12, fontWeight: '800', color: COLORS.orange },
+  seeAll: { fontSize: 12.5, fontWeight: '800', color: COLORS.orange },
   gridTwo: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    paddingHorizontal: 14,
     gap: 10,
+    paddingHorizontal: 14,
+    justifyContent: 'space-between',
   },
 });

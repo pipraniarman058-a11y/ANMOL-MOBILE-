@@ -185,7 +185,7 @@ export function RetailersScreen() {
                 {item.ownerName} • +91 {item.mobile}
               </Text>
               <Text style={styles.meta}>
-                {item.city}, {item.state} {item.gstin ? `• GST: ${item.gstin}` : ''}
+                {item.city}, {item.state}
               </Text>
 
               {item.creditAccount?.isEnabled && (

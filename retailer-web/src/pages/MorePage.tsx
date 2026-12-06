@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Mail,
   Smartphone,
+  Heart,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePwaInstall } from '../context/PwaInstallContext';
@@ -29,6 +30,7 @@ export function MorePage() {
     { to: '/schemes', label: 'Schemes', icon: Gift, bg: '#fef3c7', color: '#d97706' },
     { to: '/orders', label: 'Orders', icon: ShoppingBag, bg: '#fee2e2', color: '#dc2626' },
     { to: '/categories', label: 'Categories', icon: LayoutGrid, bg: '#fff1ec', color: '#e54312' },
+    { to: '/wishlist', label: 'Wishlist', icon: Heart, bg: '#ffe4e6', color: '#e11d48' },
     { to: '/cart', label: 'Cart', icon: ShoppingCart, bg: '#ffedd5', color: '#ea580c' },
     { to: '/profile', label: 'My Account', icon: UserCheck, bg: '#dbeafe', color: '#2563eb' },
     { to: '/payments', label: 'Payment History', icon: Receipt, bg: '#dcfce7', color: '#16a34a' },

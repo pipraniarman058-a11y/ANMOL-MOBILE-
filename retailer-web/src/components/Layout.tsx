@@ -2,35 +2,39 @@ import React, { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   Home,
-  Gift,
   LayoutGrid,
+  Receipt,
+  Heart,
+  UserCircle,
   ShoppingCart,
-  Menu,
   Search,
   Smartphone,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useSocket } from '../context/SocketContext';
 import { usePwaInstall } from '../context/PwaInstallContext';
 
 const navTabs = [
   { to: '/', label: 'Home', icon: Home, end: true },
-  { to: '/schemes', label: 'Schemes', icon: Gift, end: false },
-  { to: '/categories', label: 'Category', icon: LayoutGrid, end: false },
-  { to: '/cart', label: 'Cart', icon: ShoppingCart, end: false },
-  { to: '/more', label: 'More', icon: Menu, end: false },
+  { to: '/categories', label: 'Categories', icon: LayoutGrid, end: false },
+  { to: '/orders', label: 'Orders', icon: Receipt, end: false },
+  { to: '/wishlist', label: 'Wishlist', icon: Heart, end: false },
+  { to: '/more', label: 'Account', icon: UserCircle, end: false },
 ];
 
 export function Layout() {
   const { retailer } = useAuth();
   const { cart } = useCart();
+  const { items: wishlistItems } = useWishlist();
   const { connected } = useSocket();
   const { isStandalone, triggerInstall } = usePwaInstall();
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
 
   const cartCount = cart.items.length;
+  const wishlistCount = wishlistItems.length;
   const initial = (retailer?.shopName || retailer?.ownerName || 'A').charAt(0).toUpperCase();
 
   function handleSearchSubmit(e: React.FormEvent) {
@@ -75,13 +79,23 @@ export function Layout() {
                 >
                   <Icon size={17} />
                   <span>{tab.label}</span>
-                  {tab.label === 'Cart' && cartCount > 0 && (
-                    <span className="nav-badge-count">{cartCount}</span>
+                  {tab.label === 'Wishlist' && wishlistCount > 0 && (
+                    <span className="nav-badge-count">{wishlistCount}</span>
                   )}
                 </NavLink>
               );
             })}
           </nav>
+
+          <NavLink
+            to="/cart"
+            className="btn btn-outline"
+            style={{ padding: '7px 11px', borderRadius: 999, position: 'relative', flexShrink: 0 }}
+            title="Wholesale Cart"
+          >
+            <ShoppingCart size={16} color="#0b1f3a" />
+            {cartCount > 0 && <span className="nav-badge-count">{cartCount}</span>}
+          </NavLink>
 
           <div className={`live-pill ${connected ? 'online' : ''}`} title="Real-time product sync status">
             <span className="live-dot" />
@@ -101,7 +115,7 @@ export function Layout() {
             </button>
           )}
 
-          <NavLink to="/more" className="avatar-chip" title={retailer?.shopName || 'Profile'}>
+          <NavLink to="/more" className="avatar-chip" title={retailer?.shopName || 'Account'}>
             {initial}
           </NavLink>
         </div>
@@ -123,8 +137,8 @@ export function Layout() {
             >
               <Icon size={20} />
               <span>{tab.label}</span>
-              {tab.label === 'Cart' && cartCount > 0 && (
-                <span className="mobile-tab-badge">{cartCount}</span>
+              {tab.label === 'Wishlist' && wishlistCount > 0 && (
+                <span className="mobile-tab-badge">{wishlistCount}</span>
               )}
             </NavLink>
           );

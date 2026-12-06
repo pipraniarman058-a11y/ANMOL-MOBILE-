@@ -8,21 +8,27 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest, resolveImageUrl } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useSocket } from '../context/SocketContext';
+import { useWishlist } from '../context/WishlistContext';
 import { Product } from '../types';
 import { COLORS } from '../theme/colors';
 
+const SCREEN_WIDTH = Dimensions.get('window').width;
+
 export function ProductDetailScreen({ route, navigation }: { route: any; navigation: any }) {
-  const { productId } = route.params;
+  const { productId } = route.params as { productId: string };
   const { addToCart } = useCart();
   const { subscribeProducts } = useSocket();
+  const { isWishlisted, toggleWishlist } = useWishlist();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [qty, setQty] = useState(1);
+  const [slideIdx, setSlideIdx] = useState(0);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
 
@@ -30,7 +36,7 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
     apiRequest<{ product: Product }>(`/api/catalog/products/${productId}`)
       .then((res) => {
         setProduct(res.product);
-        setQty(res.product.minOrderQty || 1);
+        setQty(Math.max(1, res.product.minOrderQty || 1));
       })
       .catch((err) => Alert.alert('Error', err instanceof Error ? err.message : 'Not found'))
       .finally(() => setLoading(false));
@@ -39,31 +45,35 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
   useEffect(() => {
     return subscribeProducts((event) => {
       if (event.type === 'deleted' && event.productId === productId) {
-        setProduct(null);
-        return;
-      }
-      if (event.type === 'updated' && event.product._id === productId) {
+        Alert.alert('Removed', 'This product is no longer available.');
+        navigation.goBack();
+      } else if (event.type === 'updated' && event.product._id === productId) {
         if (event.product.isActive === false) {
-          setProduct(null);
-        } else {
-          setProduct(event.product);
-          setQty((q) => Math.max(event.product.minOrderQty || 1, q));
+          Alert.alert('Unavailable', 'This product is currently unavailable.');
+          navigation.goBack();
+          return;
         }
+        setProduct(event.product);
+        setQty((current) => Math.max(event.product.minOrderQty || 1, current));
       }
     });
-  }, [subscribeProducts, productId]);
+  }, [navigation, productId, subscribeProducts]);
 
-  async function handleAdd() {
+  async function handleAction(goCheckout = false) {
     if (!product) return;
     setAdding(true);
     try {
       await addToCart(product._id, qty);
-      Alert.alert('Added to Cart', `${qty} ${product.unit} added to your wholesale cart.`, [
-        { text: 'Continue Shopping', style: 'cancel' },
-        { text: 'Go to Cart', onPress: () => navigation.navigate('Cart') },
-      ]);
+      if (goCheckout) {
+        navigation.navigate('Cart');
+      } else {
+        Alert.alert('Added to Cart', `${qty} ${product.unit} of ${product.name} added to cart.`, [
+          { text: 'Continue Shopping' },
+          { text: 'View Cart', onPress: () => navigation.navigate('Cart') },
+        ]);
+      }
     } catch (err) {
-      Alert.alert('Cannot Add', err instanceof Error ? err.message : 'Failed');
+      Alert.alert('Cart Error', err instanceof Error ? err.message : 'Could not add item');
     } finally {
       setAdding(false);
     }
@@ -80,33 +90,72 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
   if (!product) {
     return (
       <View style={styles.center}>
-        <Text>Product unavailable.</Text>
+        <Text style={{ fontWeight: '700', color: COLORS.navy }}>Product unavailable.</Text>
       </View>
     );
   }
 
   const catName = typeof product.category === 'object' ? product.category.name : 'Accessory';
   const specs = product.specifications ? Object.entries(product.specifications) : [];
+  const saved = isWishlisted(product._id);
+  const discountPct =
+    product.mrp > product.wholesalePrice
+      ? Math.round(((product.mrp - product.wholesalePrice) / product.mrp) * 100)
+      : 0;
+  const outOfStock = product.stock < product.minOrderQty;
 
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
-      <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
+      <ScrollView contentContainerStyle={{ paddingBottom: 112 }}>
         <View style={styles.imageGallery}>
           {product.images.length > 0 ? (
-            <ScrollView horizontal pagingEnabled showsHorizontalScrollIndicator={false}>
+            <ScrollView
+              horizontal
+              pagingEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={(e) => {
+                setSlideIdx(Math.round(e.nativeEvent.contentOffset.x / SCREEN_WIDTH));
+              }}
+            >
               {product.images.map((img, idx) => (
-                <Image
-                  key={idx}
-                  source={{ uri: resolveImageUrl(img.url) }}
-                  style={styles.heroImage}
-                  resizeMode="cover"
-                />
+                <View key={idx} style={{ width: SCREEN_WIDTH, height: 300, backgroundColor: COLORS.white }}>
+                  <Image
+                    source={{ uri: resolveImageUrl(img.url) }}
+                    style={styles.heroImage}
+                    resizeMode="contain"
+                  />
+                </View>
               ))}
             </ScrollView>
           ) : (
             <View style={styles.placeholderHero}>
-              <Ionicons name="phone-portrait-outline" size={64} color={COLORS.navy} />
+              <Ionicons name="phone-portrait-outline" size={72} color={COLORS.navy} />
               <Text style={styles.placeholderLabel}>{product.brand}</Text>
+            </View>
+          )}
+
+          {discountPct > 0 && (
+            <View style={styles.discountChip}>
+              <Text style={styles.discountChipText}>{discountPct}% OFF MRP</Text>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={styles.wishlistBtn}
+            onPress={() => toggleWishlist(product)}
+          >
+            <Ionicons
+              name={saved ? 'heart' : 'heart-outline'}
+              size={22}
+              color={saved ? '#EF4444' : COLORS.navy}
+            />
+          </TouchableOpacity>
+
+          {product.images.length > 1 && (
+            <View style={styles.galleryDots}>
+              {product.images.map((_, i) => (
+                <View key={i} style={[styles.gDot, slideIdx === i && styles.gDotActive]} />
+              ))}
             </View>
           )}
         </View>
@@ -122,14 +171,19 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
 
           <View style={styles.priceBox}>
             <View>
-              <Text style={styles.priceLabel}>Wholesale Rate (Excl. GST)</Text>
+              <Text style={styles.priceLabel}>Wholesale Selling Price</Text>
               <Text style={styles.wholesalePrice}>
-                ₹{product.wholesalePrice} <Text style={styles.unit}>/ {product.unit}</Text>
+                ₹{product.wholesalePrice}{' '}
+                <Text style={styles.unit}>/ {product.unit}</Text>
               </Text>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.mrp}>MRP ₹{product.mrp}</Text>
-              <Text style={styles.gst}>GST: {product.gstPercent}%</Text>
+              {product.mrp > product.wholesalePrice && (
+                <Text style={styles.mrp}>MRP ₹{product.mrp}</Text>
+              )}
+              {discountPct > 0 && (
+                <Text style={styles.saveText}>Save {discountPct}% Margin</Text>
+              )}
             </View>
           </View>
 
@@ -162,8 +216,31 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
             </View>
           </View>
 
-          <Text style={styles.sectionHeading}>Product Overview</Text>
-          <Text style={styles.desc}>{product.description}</Text>
+          <View style={styles.qtySection}>
+            <Text style={styles.qtyTitle}>Order Quantity</Text>
+            <View style={styles.stepper}>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => setQty((q) => Math.max(product.minOrderQty, q - 1))}
+              >
+                <Ionicons name="remove" size={18} color={COLORS.navy} />
+              </TouchableOpacity>
+              <Text style={styles.qtyText}>{qty}</Text>
+              <TouchableOpacity
+                style={styles.stepBtn}
+                onPress={() => setQty((q) => Math.min(Math.max(product.minOrderQty, product.stock), q + 1))}
+              >
+                <Ionicons name="add" size={18} color={COLORS.navy} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {Boolean(product.description?.trim()) && (
+            <>
+              <Text style={styles.sectionHeading}>Product Highlights</Text>
+              <Text style={styles.desc}>{product.description}</Text>
+            </>
+          )}
 
           {specs.length > 0 && (
             <>
@@ -182,33 +259,23 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
       </ScrollView>
 
       <View style={styles.bottomBar}>
-        <View style={styles.stepper}>
-          <TouchableOpacity
-            style={styles.stepBtn}
-            onPress={() => setQty((q) => Math.max(product.minOrderQty, q - 1))}
-          >
-            <Ionicons name="remove" size={18} color={COLORS.navy} />
-          </TouchableOpacity>
-          <Text style={styles.qtyText}>{qty}</Text>
-          <TouchableOpacity
-            style={styles.stepBtn}
-            onPress={() => setQty((q) => Math.min(product.stock, q + 1))}
-          >
-            <Ionicons name="add" size={18} color={COLORS.navy} />
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.addCartBtn, (adding || outOfStock) && { opacity: 0.55 }]}
+          disabled={adding || outOfStock}
+          onPress={() => handleAction(false)}
+        >
+          <Ionicons name="cart-outline" size={18} color={COLORS.white} />
+          <Text style={styles.addCartText}>Add to Cart</Text>
+        </TouchableOpacity>
 
         <TouchableOpacity
-          style={[
-            styles.addCartBtn,
-            (adding || product.stock < product.minOrderQty) && { opacity: 0.6 },
-          ]}
-          disabled={adding || product.stock < product.minOrderQty}
-          onPress={handleAdd}
+          style={[styles.buyNowBtn, (adding || outOfStock) && { opacity: 0.55 }]}
+          disabled={adding || outOfStock}
+          onPress={() => handleAction(true)}
         >
-          <Ionicons name="cart" size={18} color={COLORS.white} />
+          <Ionicons name="flash" size={18} color={COLORS.white} />
           <Text style={styles.addCartText}>
-            Add ₹{(product.wholesalePrice * qty).toLocaleString('en-IN')}
+            Buy ₹{(product.wholesalePrice * qty).toLocaleString('en-IN')}
           </Text>
         </TouchableOpacity>
       </View>
@@ -218,14 +285,45 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  imageGallery: { height: 260, backgroundColor: '#E2E8F0' },
-  heroImage: { width: 380, height: 260 },
+  imageGallery: { height: 300, backgroundColor: COLORS.white, position: 'relative' },
+  heroImage: { width: '100%', height: 300 },
   placeholderHero: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EDF2F7' },
   placeholderLabel: { fontSize: 13, fontWeight: '800', color: COLORS.navy, marginTop: 8 },
+  discountChip: {
+    position: 'absolute',
+    top: 14,
+    left: 14,
+    backgroundColor: COLORS.orange,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  discountChipText: { color: COLORS.white, fontSize: 11, fontWeight: '900' },
+  wishlistBtn: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+  },
+  galleryDots: {
+    position: 'absolute',
+    bottom: 26,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    gap: 6,
+  },
+  gDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: 'rgba(11,31,58,0.25)' },
+  gDotActive: { width: 20, backgroundColor: COLORS.orange },
   card: {
     backgroundColor: COLORS.white,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     marginTop: -18,
     padding: 18,
   },
@@ -235,52 +333,77 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     fontSize: 11,
     fontWeight: '800',
   },
   sku: { fontSize: 12, color: COLORS.textMuted, fontWeight: '700' },
-  name: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginTop: 10 },
-  brand: { fontSize: 13, color: COLORS.textMuted, marginTop: 3 },
+  name: { fontSize: 21, fontWeight: '900', color: COLORS.navy, marginTop: 10, lineHeight: 27 },
+  brand: { fontSize: 13, color: COLORS.textMuted, marginTop: 3, fontWeight: '600' },
   priceBox: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: '#F8FAFC',
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 15,
     marginTop: 14,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   priceLabel: { fontSize: 11, color: COLORS.textMuted, fontWeight: '700' },
-  wholesalePrice: { fontSize: 24, fontWeight: '900', color: COLORS.navy },
+  wholesalePrice: { fontSize: 26, fontWeight: '900', color: COLORS.navy },
   unit: { fontSize: 13, fontWeight: '600', color: COLORS.textMuted },
-  mrp: { fontSize: 13, color: COLORS.textMuted, textDecorationLine: 'line-through' },
-  gst: { fontSize: 12, fontWeight: '700', color: COLORS.navy, marginTop: 2 },
-  badgesRow: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  mrp: { fontSize: 14, color: '#94A3B8', textDecorationLine: 'line-through', fontWeight: '600' },
+  saveText: { fontSize: 12, fontWeight: '800', color: COLORS.success, marginTop: 2 },
+  badgesRow: { flexDirection: 'row', gap: 10, marginTop: 14, flexWrap: 'wrap' },
   infoPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     backgroundColor: COLORS.orangeSoft,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
   },
   infoPillText: { fontSize: 12, fontWeight: '700', color: COLORS.orangeDark },
+  qtySection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  qtyTitle: { fontSize: 14, fontWeight: '800', color: COLORS.navy },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    gap: 12,
+  },
+  stepBtn: { padding: 6 },
+  qtyText: { fontSize: 16, fontWeight: '900', color: COLORS.navy, minWidth: 28, textAlign: 'center' },
   sectionHeading: { fontSize: 15, fontWeight: '800', color: COLORS.navy, marginTop: 18, marginBottom: 6 },
   desc: { fontSize: 14, color: COLORS.textMuted, lineHeight: 20 },
   specsTable: {
     borderWidth: 1,
     borderColor: COLORS.border,
-    borderRadius: 12,
+    borderRadius: 14,
     overflow: 'hidden',
   },
   specRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 10,
+    padding: 11,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
@@ -296,30 +419,28 @@ const styles = StyleSheet.create({
     borderTopColor: COLORS.border,
     padding: 14,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 12,
-    paddingHorizontal: 6,
-    paddingVertical: 4,
     gap: 10,
+    elevation: 10,
   },
-  stepBtn: { padding: 6 },
-  qtyText: { fontSize: 16, fontWeight: '800', color: COLORS.navy, minWidth: 28, textAlign: 'center' },
   addCartBtn: {
     flex: 1,
-    backgroundColor: COLORS.orange,
-    borderRadius: 12,
+    backgroundColor: COLORS.navy,
+    borderRadius: 14,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: 7,
   },
-  addCartText: { color: COLORS.white, fontSize: 15, fontWeight: '800' },
+  buyNowBtn: {
+    flex: 1,
+    backgroundColor: COLORS.orange,
+    borderRadius: 14,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+  },
+  addCartText: { color: COLORS.white, fontSize: 14.5, fontWeight: '800' },
 });

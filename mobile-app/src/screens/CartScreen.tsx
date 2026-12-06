@@ -85,10 +85,10 @@ export function CartScreen({ navigation }: { navigation: any }) {
                   </Text>
                   <Text style={styles.itemName}>{item.product.name}</Text>
                   <Text style={styles.itemPrice}>
-                    ₹{item.product.wholesalePrice} / {item.product.unit} (+{item.product.gstPercent}% GST)
+                    ₹{item.product.wholesalePrice} / {item.product.unit}
                   </Text>
                   <Text style={styles.moqNote}>
-                    MOQ: {item.product.minOrderQty} • Line Total: ₹{item.lineTotal.toLocaleString('en-IN')}
+                    MOQ: {item.product.minOrderQty} • Line Subtotal: ₹{item.lineSubtotal.toLocaleString('en-IN')}
                   </Text>
                 </View>
 
@@ -120,14 +120,10 @@ export function CartScreen({ navigation }: { navigation: any }) {
             ))}
 
             <View style={styles.summaryCard}>
-              <Text style={styles.summaryTitle}>Wholesale Bill Summary</Text>
+              <Text style={styles.summaryTitle}>Order Bill Summary</Text>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Subtotal ({cart.totalUnits} units)</Text>
                 <Text style={styles.summaryValue}>₹{cart.subtotal.toLocaleString('en-IN')}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>GST</Text>
-                <Text style={styles.summaryValue}>₹{cart.gstAmount.toLocaleString('en-IN')}</Text>
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Wholesale Freight</Text>

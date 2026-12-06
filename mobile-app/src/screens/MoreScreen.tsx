@@ -77,10 +77,17 @@ export function MoreScreen({ navigation }: { navigation: any }) {
     },
     {
       label: 'Categories',
-      icon: 'list',
+      icon: 'grid',
       bg: '#FFF1EC',
       color: COLORS.orange,
-      onPress: () => navigation.navigate('Category'),
+      onPress: () => navigation.navigate('Categories'),
+    },
+    {
+      label: 'Wishlist',
+      icon: 'heart',
+      bg: '#FFE4E6',
+      color: '#E11D48',
+      onPress: () => navigation.navigate('Wishlist'),
     },
     {
       label: 'Cart',
@@ -143,8 +150,8 @@ export function MoreScreen({ navigation }: { navigation: any }) {
           <Ionicons name="arrow-back" size={22} color={COLORS.navy} />
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.headerTitle}>More Options</Text>
-          <Text style={styles.headerSub}>Explore our wholesale portal</Text>
+          <Text style={styles.headerTitle}>My Account</Text>
+          <Text style={styles.headerSub}>Wholesale profile, credit & orders</Text>
         </View>
         <TouchableOpacity
           style={styles.searchCircle}

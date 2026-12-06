@@ -177,7 +177,7 @@ export function OrdersScreen() {
 
                 <TextInput
                   style={styles.noteInput}
-                  placeholder="Optional dispatch note (e.g. LR / courier tracking)"
+                  placeholder="Optional order status note"
                   value={note}
                   onChangeText={setNote}
                 />

@@ -4,7 +4,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
-import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { COLORS } from '../theme/colors';
 
 import { SplashScreen } from '../screens/SplashScreen';
@@ -12,15 +12,16 @@ import { AuthStackParamList, LoginScreen } from '../screens/LoginScreen';
 import { RegisterScreen } from '../screens/RegisterScreen';
 import { ApprovalPendingScreen } from '../screens/ApprovalPendingScreen';
 import { HomeScreen } from '../screens/HomeScreen';
-import { SchemesScreen } from '../screens/SchemesScreen';
 import { CategoryScreen } from '../screens/CategoryScreen';
-import { CartScreen } from '../screens/CartScreen';
+import { OrdersScreen } from '../screens/OrdersScreen';
+import { WishlistScreen } from '../screens/WishlistScreen';
 import { MoreScreen } from '../screens/MoreScreen';
+import { SchemesScreen } from '../screens/SchemesScreen';
+import { CartScreen } from '../screens/CartScreen';
 import { ProductListScreen } from '../screens/ProductListScreen';
 import { ProductDetailScreen } from '../screens/ProductDetailScreen';
 import { CheckoutScreen } from '../screens/CheckoutScreen';
-import { OrderTrackingScreen } from '../screens/OrderTrackingScreen';
-import { OrdersScreen } from '../screens/OrdersScreen';
+import { OrderDetailScreen } from '../screens/OrderDetailScreen';
 import { CreditDashboardScreen } from '../screens/CreditDashboardScreen';
 import { PaymentsScreen } from '../screens/PaymentsScreen';
 import { ProfileScreen } from '../screens/ProfileScreen';
@@ -30,22 +31,26 @@ const AppStack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
 function MainTabs() {
-  const { cart } = useCart();
+  const { items: wishlistItems } = useWishlist();
 
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarActiveTintColor: COLORS.orange,
-        tabBarInactiveTintColor: '#475569',
+        tabBarInactiveTintColor: '#64748B',
         tabBarStyle: {
           backgroundColor: COLORS.white,
           borderTopColor: '#E2E8F0',
           borderTopWidth: 1,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 6,
-          elevation: 8,
+          height: 66,
+          paddingBottom: 9,
+          paddingTop: 7,
+          elevation: 12,
+          shadowColor: COLORS.navyDark,
+          shadowOpacity: 0.08,
+          shadowRadius: 12,
+          shadowOffset: { width: 0, height: -4 },
         },
         tabBarLabelStyle: {
           fontSize: 11,
@@ -54,30 +59,26 @@ function MainTabs() {
         tabBarIcon: ({ color, size, focused }) => {
           let iconName: keyof typeof Ionicons.glyphMap = 'home-outline';
           if (route.name === 'Home') iconName = focused ? 'home' : 'home-outline';
-          else if (route.name === 'Schemes') iconName = focused ? 'gift' : 'gift-outline';
-          else if (route.name === 'Category') iconName = focused ? 'cube' : 'cube-outline';
-          else if (route.name === 'Cart') iconName = focused ? 'cart' : 'cart-outline';
-          else if (route.name === 'More') iconName = focused ? 'list' : 'list-outline';
+          else if (route.name === 'Categories') iconName = focused ? 'grid' : 'grid-outline';
+          else if (route.name === 'Orders') iconName = focused ? 'receipt' : 'receipt-outline';
+          else if (route.name === 'Wishlist') iconName = focused ? 'heart' : 'heart-outline';
+          else if (route.name === 'Account') iconName = focused ? 'person-circle' : 'person-circle-outline';
           return <Ionicons name={iconName} size={size} color={color} />;
         },
       })}
     >
       <Tab.Screen name="Home" component={HomeScreen} />
-      <Tab.Screen name="Schemes" component={SchemesScreen} />
-      <Tab.Screen name="Category" component={CategoryScreen} />
+      <Tab.Screen name="Categories" component={CategoryScreen} />
+      <Tab.Screen name="Orders" component={OrdersScreen} />
       <Tab.Screen
-        name="Cart"
-        component={CartScreen}
+        name="Wishlist"
+        component={WishlistScreen}
         options={{
-          headerShown: true,
-          headerTitle: 'Wholesale Cart',
-          headerStyle: { backgroundColor: COLORS.navy },
-          headerTintColor: COLORS.white,
-          tabBarBadge: cart.items.length > 0 ? cart.items.length : undefined,
+          tabBarBadge: wishlistItems.length > 0 ? wishlistItems.length : undefined,
           tabBarBadgeStyle: { backgroundColor: COLORS.orange, color: COLORS.white },
         }}
       />
-      <Tab.Screen name="More" component={MoreScreen} />
+      <Tab.Screen name="Account" component={MoreScreen} />
     </Tab.Navigator>
   );
 }
@@ -151,9 +152,14 @@ export function RootNavigator() {
             options={{ title: 'Checkout & Payment' }}
           />
           <AppStack.Screen
-            name="OrderTracking"
-            component={OrderTrackingScreen}
-            options={{ title: 'Order Details & Tracking' }}
+            name="OrderDetail"
+            component={OrderDetailScreen}
+            options={{ title: 'Order Details' }}
+          />
+          <AppStack.Screen
+            name="Schemes"
+            component={SchemesScreen}
+            options={{ title: 'Target Schemes' }}
           />
           <AppStack.Screen
             name="Orders"
@@ -173,7 +179,7 @@ export function RootNavigator() {
           <AppStack.Screen
             name="Profile"
             component={ProfileScreen}
-            options={{ title: 'My Account & Support' }}
+            options={{ title: 'My Business Profile' }}
           />
         </AppStack.Navigator>
       )}

@@ -77,14 +77,6 @@ export function ProfilePage() {
             <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           <div>
-            <label className="field-label">GSTIN</label>
-            <input
-              className="input"
-              value={gstin}
-              onChange={(e) => setGstin(e.target.value.toUpperCase())}
-            />
-          </div>
-          <div>
             <label className="field-label">Business Notes</label>
             <textarea
               className="textarea"

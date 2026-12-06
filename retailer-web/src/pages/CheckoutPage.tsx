@@ -405,10 +405,6 @@ export function CheckoutPage() {
             <strong>{formatCurrency(cart.subtotal)}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-            <span>GST</span>
-            <strong>{formatCurrency(cart.gstAmount)}</strong>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
             <span>Freight</span>
             <strong>{cart.shippingFee === 0 ? 'FREE' : formatCurrency(cart.shippingFee)}</strong>
           </div>

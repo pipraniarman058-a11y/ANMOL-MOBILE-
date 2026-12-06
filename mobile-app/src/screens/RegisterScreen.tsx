@@ -134,16 +134,6 @@ export function RegisterScreen({ route }: Props) {
           onChangeText={(v) => update('email', v)}
         />
 
-        <Text style={styles.label}>GSTIN (Optional)</Text>
-        <TextInput
-          style={styles.input}
-          autoCapitalize="characters"
-          maxLength={15}
-          placeholder="27AABCU9603R1ZM"
-          value={form.gstin}
-          onChangeText={(v) => update('gstin', v)}
-        />
-
         <Text style={styles.label}>Business Type</Text>
         <View style={styles.chipsRow}>
           {BUSINESS_TYPES.map((bt) => (

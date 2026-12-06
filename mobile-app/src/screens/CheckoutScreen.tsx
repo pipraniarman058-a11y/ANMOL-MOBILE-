@@ -114,7 +114,7 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
         return;
       }
 
-      navigation.replace('OrderTracking', {
+      navigation.replace('OrderDetail', {
         orderId: res.order._id,
         justPlaced: true,
       });
@@ -140,7 +140,7 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
           }),
         });
         setRzpSession(null);
-        navigation.replace('OrderTracking', {
+        navigation.replace('OrderDetail', {
           orderId: verified.order._id,
           justPlaced: true,
         });
@@ -151,7 +151,7 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
           'Payment Incomplete',
           payload.message || 'Payment was cancelled. You can review the order status in Orders.'
         );
-        navigation.replace('OrderTracking', { orderId });
+        navigation.replace('OrderDetail', { orderId });
       }
     } catch (err) {
       setRzpSession(null);

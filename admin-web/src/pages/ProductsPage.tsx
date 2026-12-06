@@ -12,7 +12,6 @@ const emptyProductForm = {
   description: '',
   wholesalePrice: '',
   mrp: '',
-  gstPercent: '18',
   stock: '100',
   minOrderQty: '5',
   unit: 'pcs',
@@ -99,7 +98,6 @@ export function ProductsPage() {
       description: p.description,
       wholesalePrice: String(p.wholesalePrice),
       mrp: String(p.mrp),
-      gstPercent: String(p.gstPercent),
       stock: String(p.stock),
       minOrderQty: String(p.minOrderQty),
       unit: p.unit,
@@ -118,7 +116,7 @@ export function ProductsPage() {
         ...form,
         wholesalePrice: Number(form.wholesalePrice),
         mrp: Number(form.mrp),
-        gstPercent: Number(form.gstPercent),
+        gstPercent: 0,
         stock: Number(form.stock),
         minOrderQty: Number(form.minOrderQty),
       };
@@ -459,18 +457,6 @@ export function ProductsPage() {
                   className="input"
                   value={form.minOrderQty}
                   onChange={(e) => setForm((f) => ({ ...f, minOrderQty: e.target.value }))}
-                />
-              </div>
-
-              <div className="form-field">
-                <label className="form-label">GST %</label>
-                <input
-                  type="number"
-                  min={0}
-                  max={28}
-                  className="input"
-                  value={form.gstPercent}
-                  onChange={(e) => setForm((f) => ({ ...f, gstPercent: e.target.value }))}
                 />
               </div>
 

@@ -19,7 +19,7 @@ export const productInputSchema = z.object({
   description: z.string().trim().max(2000).optional().default(''),
   wholesalePrice: z.coerce.number().min(0),
   mrp: z.coerce.number().min(0),
-  gstPercent: z.coerce.number().min(0).max(28).default(18),
+  gstPercent: z.coerce.number().min(0).max(28).default(0),
   stock: z.coerce.number().int().min(0),
   minOrderQty: z.coerce.number().int().min(1).default(1),
   unit: z.string().trim().min(1).max(20).default('pcs'),

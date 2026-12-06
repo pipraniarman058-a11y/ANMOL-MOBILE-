@@ -2,12 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   FileDown,
-  Rocket,
-  Flame,
   ChevronLeft,
   ChevronRight,
   ArrowRight,
   Gift,
+  Wallet,
 } from 'lucide-react';
 import { apiRequest, downloadCatalogPdf } from '../api/client';
 import { Banner, Category, Product } from '../types';
@@ -20,8 +19,9 @@ interface HomeData {
   banners: Banner[];
   categories: Category[];
   featuredProducts: Product[];
-  newLaunchingProducts: Product[];
-  topSellingProducts: Product[];
+  latestProducts: Product[];
+  newLaunchingProducts?: Product[];
+  topSellingProducts?: Product[];
   activeSchemesCount: number;
 }
 
@@ -90,10 +90,17 @@ export function HomePage() {
 
   const banners = home.banners || [];
   const activeBanner = banners[bannerIdx % Math.max(1, banners.length)];
+  const trending = (home.topSellingProducts || home.featuredProducts || []).slice(0, 8);
+  const newArrivals = home.newLaunchingProducts || home.latestProducts || [];
+  const bestSelling = home.topSellingProducts || home.featuredProducts || [];
+  const specialDeals = [...(home.featuredProducts || [])].sort(
+    (a, b) => (b.mrp - b.wholesalePrice) - (a.mrp - a.wholesalePrice)
+  );
+  const recentlyAdded = home.latestProducts || [];
 
   return (
     <div className="home-stack">
-      {/* Circular Category Icons Strip (MAKPOWER style) */}
+      {/* Circular Category Icons Strip */}
       <section>
         <div className="category-strip">
           {home.categories.map((cat) => (
@@ -206,7 +213,7 @@ export function HomePage() {
         </section>
       )}
 
-      {/* MAKPOWER 3 Quick Action Cards */}
+      {/* Quick Wholesale Actions */}
       <section className="quick-actions-grid">
         <button
           type="button"
@@ -223,110 +230,116 @@ export function HomePage() {
           </div>
         </button>
 
-        <Link to="/products?sort=newest" className="quick-action-card">
+        <Link to="/schemes" className="quick-action-card">
           <div className="quick-action-icon" style={{ background: '#fef3c7', color: '#d97706' }}>
-            <Rocket size={22} />
+            <Gift size={22} />
           </div>
-          <div style={{ fontWeight: 800, fontSize: 14, color: '#0b1f3a' }}>New Launching</div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#d97706' }}>Explore &gt;</div>
+          <div style={{ fontWeight: 800, fontSize: 14, color: '#0b1f3a' }}>Target Schemes</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#d97706' }}>
+            {home.activeSchemesCount} Active &gt;
+          </div>
         </Link>
 
-        <Link to="/products?featured=true" className="quick-action-card">
-          <div className="quick-action-icon" style={{ background: '#ff5722', color: '#ffffff' }}>
-            <Flame size={22} />
+        <Link to="/credit" className="quick-action-card">
+          <div className="quick-action-icon" style={{ background: '#0b1f3a', color: '#ffffff' }}>
+            <Wallet size={22} />
           </div>
-          <div style={{ fontWeight: 800, fontSize: 14, color: '#0b1f3a' }}>Featured SKUs</div>
-          <div style={{ fontSize: 12, fontWeight: 700, color: '#ff5722' }}>View Products &gt;</div>
+          <div style={{ fontWeight: 800, fontSize: 14, color: '#0b1f3a' }}>Udhaar Credit</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#0b1f3a' }}>View Limit &gt;</div>
         </Link>
       </section>
 
-      {/* Active Schemes Callout */}
-      {home.activeSchemesCount > 0 && (
-        <Link
-          to="/schemes"
-          className="card"
-          style={{
-            padding: '14px 18px',
-            background: 'linear-gradient(90deg, #fff1ec 0%, #ffffff 100%)',
-            borderColor: '#fed7aa',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <div className="quick-action-icon" style={{ background: '#ff5722', color: '#fff', width: 42, height: 42 }}>
-              <Gift size={20} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, color: '#0b1f3a', fontSize: 14.5 }}>
-                {home.activeSchemesCount} Active Retailer Target Scheme{home.activeSchemesCount > 1 ? 's' : ''}
-              </div>
-              <div style={{ fontSize: 12.5, color: '#64748b' }}>
-                Track your achieved units and unlock wholesale rewards
-              </div>
-            </div>
-          </div>
-          <span style={{ color: '#ff5722', fontWeight: 800, fontSize: 13 }}>View Schemes &gt;</span>
-        </Link>
-      )}
-
-      {/* Top Selling Products */}
+      {/* Trending Products */}
       <section>
         <div className="section-header">
           <h2 className="section-title">
             <span className="section-accent-bar" />
-            <span>Top Selling Products</span>
+            <span>Trending Products</span>
           </h2>
           <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
             View All &gt;
           </Link>
         </div>
         <div className="product-grid">
-          {home.topSellingProducts.map((product) => (
-            <ProductCard key={product._id} product={product} />
+          {trending.map((product) => (
+            <ProductCard key={product._id} product={product} badgeText="TRENDING" />
           ))}
         </div>
       </section>
 
-      {/* New Launching */}
+      {/* New Arrivals */}
       <section>
         <div className="section-header">
           <h2 className="section-title">
             <span className="section-accent-bar" />
-            <span>New Launching</span>
+            <span>New Arrivals</span>
           </h2>
           <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
             Explore All &gt;
           </Link>
         </div>
         <div className="product-grid">
-          {home.newLaunchingProducts.map((product) => (
+          {newArrivals.map((product) => (
+            <ProductCard key={product._id} product={product} badgeText="NEW" />
+          ))}
+        </div>
+      </section>
+
+      {/* Best-Selling Products */}
+      <section>
+        <div className="section-header">
+          <h2 className="section-title">
+            <span className="section-accent-bar" />
+            <span>Best-Selling Products</span>
+          </h2>
+          <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
+            See All &gt;
+          </Link>
+        </div>
+        <div className="product-grid">
+          {bestSelling.map((product) => (
             <ProductCard key={product._id} product={product} />
           ))}
         </div>
       </section>
 
-      {/* Featured Products */}
-      {home.featuredProducts.length > 0 && (
+      {/* Special Wholesale Deals */}
+      {specialDeals.length > 0 && (
         <section>
           <div className="section-header">
             <h2 className="section-title">
               <span className="section-accent-bar" />
-              <span>Featured Wholesale Deals</span>
+              <span>Special Wholesale Deals</span>
             </h2>
             <Link to="/products?featured=true" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
-              See All &gt;
+              Hot Deals &gt;
             </Link>
           </div>
           <div className="product-grid">
-            {home.featuredProducts.map((product) => (
+            {specialDeals.map((product) => (
               <ProductCard key={product._id} product={product} />
             ))}
           </div>
         </section>
       )}
+
+      {/* Recently Added */}
+      <section>
+        <div className="section-header">
+          <h2 className="section-title">
+            <span className="section-accent-bar" />
+            <span>Recently Added</span>
+          </h2>
+          <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
+            Browse Catalog &gt;
+          </Link>
+        </div>
+        <div className="product-grid">
+          {recentlyAdded.map((product) => (
+            <ProductCard key={product._id} product={product} />
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

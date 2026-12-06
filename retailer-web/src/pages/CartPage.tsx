@@ -28,7 +28,7 @@ export function CartPage() {
         </div>
         <h1 style={{ fontSize: 21, fontWeight: 800, color: '#0b1f3a' }}>Your Wholesale Cart is Empty</h1>
         <p style={{ fontSize: 13.5, color: '#64748b', maxWidth: 420 }}>
-          Add mobile accessories meeting MOQ requirements to unlock wholesale GST billing, Razorpay, Cash, or Udhaar checkout.
+          Add mobile accessories meeting MOQ requirements to unlock wholesale billing, Razorpay, Cash, or Udhaar checkout.
         </p>
         <Link to="/products" className="btn btn-primary">
           Browse Wholesale Catalog
@@ -108,7 +108,7 @@ export function CartPage() {
                     {p.name}
                   </Link>
                   <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>
-                    {formatCurrency(p.wholesalePrice)} × {item.quantity} {p.unit || 'pcs'} • GST {p.gstPercent}%
+                    {formatCurrency(p.wholesalePrice)} × {item.quantity} {p.unit || 'pcs'}
                   </div>
                   {(!item.moqMet || !item.inStock) && (
                     <div
@@ -185,10 +185,6 @@ export function CartPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, color: '#475569' }}>
             <span>Subtotal ({cart.totalUnits} pcs)</span>
             <strong>{formatCurrency(cart.subtotal)}</strong>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, color: '#475569' }}>
-            <span>GST Total</span>
-            <strong>{formatCurrency(cart.gstAmount)}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, color: '#475569' }}>
             <span>Wholesale Freight</span>

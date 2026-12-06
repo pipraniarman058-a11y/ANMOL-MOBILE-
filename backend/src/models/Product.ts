@@ -94,7 +94,7 @@ const productSchema = new Schema<IProduct>(
     },
     gstPercent: {
       type: Number,
-      default: 18,
+      default: 0,
       min: 0,
       max: 28,
     },

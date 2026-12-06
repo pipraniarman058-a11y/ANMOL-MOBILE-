@@ -70,7 +70,6 @@ export function ProfileScreen({ navigation }: { navigation: any }) {
             </TouchableOpacity>
           </View>
           <Text style={styles.detailLine}>City: {retailer?.city}, {retailer?.state}</Text>
-          <Text style={styles.detailLine}>GSTIN: {retailer?.gstin || 'Not provided'}</Text>
           <Text style={styles.detailLine}>Email: {retailer?.email || 'Not provided'}</Text>
           <Text style={styles.detailLine}>Type: {retailer?.businessType}</Text>
         </View>
@@ -133,14 +132,6 @@ export function ProfileScreen({ navigation }: { navigation: any }) {
               autoCapitalize="none"
               value={email}
               onChangeText={setEmail}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="GSTIN (Optional)"
-              autoCapitalize="characters"
-              maxLength={15}
-              value={gstin}
-              onChangeText={setGstin}
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity

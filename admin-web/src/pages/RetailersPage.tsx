@@ -117,7 +117,7 @@ export function RetailersPage() {
           <input
             className="input"
             style={{ flex: 1, minWidth: 220 }}
-            placeholder="Search shop name, owner, mobile, city or GSTIN..."
+            placeholder="Search shop name, owner, mobile or city..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && loadRetailers()}
@@ -150,7 +150,6 @@ export function RetailersPage() {
                 <tr>
                   <th>Shop & Owner</th>
                   <th>Mobile & City</th>
-                  <th>GSTIN</th>
                   <th>Status</th>
                   <th>Udhaar Credit</th>
                   <th>Actions</th>
@@ -171,7 +170,6 @@ export function RetailersPage() {
                         {r.city}, {r.state}
                       </div>
                     </td>
-                    <td>{r.gstin || '—'}</td>
                     <td>
                       <span className={`badge ${statusBadge(r.status)}`}>{r.status}</span>
                     </td>

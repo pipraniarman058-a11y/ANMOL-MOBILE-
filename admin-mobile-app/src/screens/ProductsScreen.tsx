@@ -194,6 +194,7 @@ export function ProductsScreen() {
         description: form.description.trim() || `${form.name.trim()} wholesale pack`,
         wholesalePrice: Number(form.wholesalePrice) || 0,
         mrp: Number(form.mrp) || 0,
+        gstPercent: 0,
         stock: Number(form.stock) || 0,
         minOrderQty: Math.max(1, Number(form.minOrderQty) || 1),
         isFeatured: form.isFeatured,
