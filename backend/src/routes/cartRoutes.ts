@@ -50,15 +50,14 @@ async function buildCartResponse(retailerId: string) {
     .map((entry) => {
       const product = entry.product as unknown as InstanceType<typeof Product>;
       const lineSubtotal = Number((product.wholesalePrice * entry.quantity).toFixed(2));
-      const lineGst = Number(((lineSubtotal * product.gstPercent) / 100).toFixed(2));
-      const lineTotal = Number((lineSubtotal + lineGst).toFixed(2));
+      const lineGst = 0;
+      const lineTotal = lineSubtotal;
 
       const moqMet = entry.quantity >= product.minOrderQty;
       const inStock = product.stock >= entry.quantity && product.isActive;
       if (!moqMet || !inStock) hasIssues = true;
 
       subtotal += lineSubtotal;
-      gstAmount += lineGst;
       totalUnits += entry.quantity;
 
       return {
@@ -73,9 +72,9 @@ async function buildCartResponse(retailerId: string) {
     });
 
   subtotal = Number(subtotal.toFixed(2));
-  gstAmount = Number(gstAmount.toFixed(2));
-  const shippingFee = formattedItems.length === 0 ? 0 : subtotal >= 5000 ? 0 : 150;
-  const totalAmount = Number((subtotal + gstAmount + shippingFee).toFixed(2));
+  gstAmount = 0;
+  const shippingFee = 0;
+  const totalAmount = subtotal;
 
   return {
     items: formattedItems,
@@ -84,7 +83,7 @@ async function buildCartResponse(retailerId: string) {
     shippingFee,
     totalAmount,
     totalUnits,
-    freeShippingThreshold: 5000,
+    freeShippingThreshold: 0,
     hasIssues,
   };
 }

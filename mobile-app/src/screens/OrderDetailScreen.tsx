@@ -180,12 +180,6 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
             <Text style={styles.totalLabel}>Items Subtotal</Text>
             <Text style={styles.totalVal}>₹{order.subtotal.toLocaleString('en-IN')}</Text>
           </View>
-          <View style={styles.rowBetween}>
-            <Text style={styles.totalLabel}>Shipping</Text>
-            <Text style={styles.totalVal}>
-              {order.shippingFee === 0 ? 'FREE' : `₹${order.shippingFee}`}
-            </Text>
-          </View>
           <View
             style={[
               styles.rowBetween,

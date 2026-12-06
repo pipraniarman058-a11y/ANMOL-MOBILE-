@@ -432,10 +432,6 @@ export function CheckoutPage() {
             <span>Subtotal</span>
             <strong>{formatCurrency(cart.subtotal)}</strong>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-            <span>Freight</span>
-            <strong>{cart.shippingFee === 0 ? 'FREE' : formatCurrency(cart.shippingFee)}</strong>
-          </div>
           <hr style={{ border: 'none', borderTop: '1px solid #e2e8f0' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 19, fontWeight: 800, color: '#0b1f3a' }}>
             <span>Grand Total</span>

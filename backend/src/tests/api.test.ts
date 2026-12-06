@@ -192,16 +192,16 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
     expect(moqFail.status).toBe(400);
     expect(moqFail.body.error.code).toBe('MOQ_NOT_MET');
 
-    // Add 20 units (20 * 250 = 5000 -> free shipping + 18% GST = 5900)
+    // Add 20 units (20 * 250 = 5000 -> zero extra charges: gstAmount=0, shippingFee=0, totalAmount=5000)
     const addCart = await request(app)
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${accessToken}`)
       .send({ productId: product._id.toString(), quantity: 20 });
     expect(addCart.status).toBe(200);
     expect(addCart.body.data.subtotal).toBe(5000);
-    expect(addCart.body.data.gstAmount).toBe(900);
+    expect(addCart.body.data.gstAmount).toBe(0);
     expect(addCart.body.data.shippingFee).toBe(0);
-    expect(addCart.body.data.totalAmount).toBe(5900);
+    expect(addCart.body.data.totalAmount).toBe(5000);
 
     // Place CASH order
     const orderRes = await request(app)
@@ -214,7 +214,9 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
       });
     expect(orderRes.status).toBe(201);
     const order = orderRes.body.data.order;
-    expect(order.totalAmount).toBe(5900);
+    expect(order.totalAmount).toBe(5000);
+    expect(order.shippingFee).toBe(0);
+    expect(order.gstAmount).toBe(0);
     expect(order.orderStatus).toBe('PENDING');
 
     // Verify stock deducted
@@ -257,7 +259,7 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
       .set('Authorization', `Bearer ${adminToken}`)
       .send({ status: 'APPROVED' });
 
-    // Add 10 units -> subtotal 2500 + 450 GST + 150 shipping = 3100
+    // Add 10 units -> subtotal 2500 with zero GST & zero shipping = 2500 exact product total
     await request(app)
       .post('/api/cart/items')
       .set('Authorization', `Bearer ${accessToken}`)
@@ -271,7 +273,7 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
     expect(disabledUdhaar.status).toBe(403);
     expect(disabledUdhaar.body.error.code).toBe('UDHAAR_NOT_ENABLED');
 
-    // Admin enables Udhaar with ₹2000 limit (insufficient for ₹3100)
+    // Admin enables Udhaar with ₹2000 limit (insufficient for ₹2500)
     await request(app)
       .patch(`/api/admin/retailers/${retailer._id}/credit`)
       .set('Authorization', `Bearer ${adminToken}`)
@@ -300,14 +302,17 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
       .send({ addressId: retailer.defaultAddress, paymentMethod: 'UDHAAR' });
     expect(udhaarOrderRes.status).toBe(201);
     const udhaarOrder = udhaarOrderRes.body.data.order;
+    expect(udhaarOrder.totalAmount).toBe(2500);
+    expect(udhaarOrder.shippingFee).toBe(0);
+    expect(udhaarOrder.gstAmount).toBe(0);
 
     // Check retailer credit dashboard
     const creditDash = await request(app)
       .get('/api/retailer/credit')
       .set('Authorization', `Bearer ${accessToken}`);
     expect(creditDash.status).toBe(200);
-    expect(creditDash.body.data.creditAccount.usedCredit).toBe(3100);
-    expect(creditDash.body.data.creditAccount.availableCredit).toBe(1900);
+    expect(creditDash.body.data.creditAccount.usedCredit).toBe(2500);
+    expect(creditDash.body.data.creditAccount.availableCredit).toBe(2500);
     expect(creditDash.body.data.transactions.length).toBe(1);
     expect(creditDash.body.data.transactions[0].type).toBe('DEBIT');
 
@@ -327,8 +332,8 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
     const creditAfterRepay = await request(app)
       .get('/api/retailer/credit')
       .set('Authorization', `Bearer ${accessToken}`);
-    expect(creditAfterRepay.body.data.creditAccount.outstandingBalance).toBe(1600);
-    expect(creditAfterRepay.body.data.creditAccount.availableCredit).toBe(3400);
+    expect(creditAfterRepay.body.data.creditAccount.outstandingBalance).toBe(1000);
+    expect(creditAfterRepay.body.data.creditAccount.availableCredit).toBe(4000);
 
     // Cancelling udhaar order reverses stock
     const cancelRes = await request(app)

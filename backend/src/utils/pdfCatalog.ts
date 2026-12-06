@@ -211,22 +211,18 @@ export function buildOrderHistoryPdf(params: {
     y = 720;
   }
   y -= 8;
-  currentCmds.push(`0.96 0.97 0.99 rg 330 ${y - 44} 235 56 re f`);
+  currentCmds.push(`0.96 0.97 0.99 rg 330 ${y - 28} 235 40 re f`);
   currentCmds.push(
     `BT /F1 9 Tf 0.25 0.3 0.38 rg 342 ${y - 4} Td (Items Subtotal:) Tj ET`
   );
   currentCmds.push(
     `BT /F1 9 Tf 0.1 0.1 0.1 rg 480 ${y - 4} Td (Rs.${order.subtotal.toLocaleString('en-IN')}) Tj ET`
   );
-  currentCmds.push(`BT /F1 9 Tf 0.25 0.3 0.38 rg 342 ${y - 20} Td (Freight / Shipping:) Tj ET`);
+  currentCmds.push(`BT /F2 10.5 Tf 1 0.341 0.133 rg 342 ${y - 22} Td (GRAND TOTAL:) Tj ET`);
   currentCmds.push(
-    `BT /F1 9 Tf 0.1 0.1 0.1 rg 480 ${y - 20} Td (${order.shippingFee === 0 ? 'FREE' : `Rs.${order.shippingFee.toLocaleString('en-IN')}`}) Tj ET`
+    `BT /F2 10.5 Tf 0.043 0.122 0.227 rg 480 ${y - 22} Td (Rs.${order.totalAmount.toLocaleString('en-IN')}) Tj ET`
   );
-  currentCmds.push(`BT /F2 10.5 Tf 1 0.341 0.133 rg 342 ${y - 38} Td (GRAND TOTAL:) Tj ET`);
-  currentCmds.push(
-    `BT /F2 10.5 Tf 0.043 0.122 0.227 rg 480 ${y - 38} Td (Rs.${order.totalAmount.toLocaleString('en-IN')}) Tj ET`
-  );
-  y -= 72;
+  y -= 56;
 
   // Retailer Order History Section
   if (y < 140) {

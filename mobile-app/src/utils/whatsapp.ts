@@ -49,7 +49,6 @@ export function buildOrderHistoryWhatsappMessage(params: {
     ),
     '',
     `Subtotal: Rs.${order.subtotal.toLocaleString('en-IN')}`,
-    `Freight: ${order.shippingFee === 0 ? 'FREE' : `Rs.${order.shippingFee.toLocaleString('en-IN')}`}`,
     `*Grand Total: Rs.${order.totalAmount.toLocaleString('en-IN')}*`,
     ...(order.notes ? [`Notes: ${order.notes}`] : []),
     '',

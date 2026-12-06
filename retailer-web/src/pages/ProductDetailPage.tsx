@@ -308,7 +308,7 @@ export function ProductDetailPage() {
             }}
           >
             <ShieldCheck size={16} color="#16a34a" />
-            <span>Direct wholesale supply • Free freight on orders above ₹5,000</span>
+            <span>Direct wholesale supply • No delivery or extra charges</span>
           </div>
 
           {product.specifications && Object.keys(product.specifications).length > 0 && (

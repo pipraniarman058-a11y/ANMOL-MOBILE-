@@ -79,11 +79,10 @@ export async function computeCartOrItemsSummary(
     }
 
     const lineSubtotal = Number((product.wholesalePrice * reqItem.quantity).toFixed(2));
-    const lineGst = Number(((lineSubtotal * product.gstPercent) / 100).toFixed(2));
-    const lineTotal = Number((lineSubtotal + lineGst).toFixed(2));
+    const lineGst = 0;
+    const lineTotal = lineSubtotal;
 
     subtotal += lineSubtotal;
-    gstAmount += lineGst;
 
     orderItems.push({
       product: product._id,
@@ -91,7 +90,7 @@ export async function computeCartOrItemsSummary(
       name: product.name,
       imageUrl: product.images[0]?.url,
       unitPrice: product.wholesalePrice,
-      gstPercent: product.gstPercent,
+      gstPercent: 0,
       quantity: reqItem.quantity,
       lineSubtotal,
       lineGst,
@@ -100,10 +99,10 @@ export async function computeCartOrItemsSummary(
   }
 
   subtotal = Number(subtotal.toFixed(2));
-  gstAmount = Number(gstAmount.toFixed(2));
-  // Free wholesale freight above ₹5,000, otherwise flat ₹150
-  const shippingFee = subtotal >= 5000 ? 0 : 150;
-  const totalAmount = Number((subtotal + gstAmount + shippingFee).toFixed(2));
+  gstAmount = 0;
+  // Exact product billing only: zero delivery/freight or extra charges
+  const shippingFee = 0;
+  const totalAmount = subtotal;
 
   return { items: orderItems, subtotal, gstAmount, shippingFee, totalAmount };
 }

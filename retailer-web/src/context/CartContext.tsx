@@ -27,7 +27,7 @@ const emptyCart: CartSummary = {
   shippingFee: 0,
   totalAmount: 0,
   totalUnits: 0,
-  freeShippingThreshold: 5000,
+  freeShippingThreshold: 0,
   hasIssues: false,
 };
 

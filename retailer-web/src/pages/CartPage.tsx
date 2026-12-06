@@ -9,9 +9,6 @@ export function CartPage() {
   const { cart, loading, updateCartItem, removeCartItem } = useCart();
   const navigate = useNavigate();
 
-  const threshold = cart.freeShippingThreshold ?? 5000;
-  const remainingForFree = Math.max(0, threshold - cart.subtotal);
-
   if (loading && cart.items.length === 0) {
     return (
       <div className="card" style={{ padding: 40, textAlign: 'center', color: '#64748b' }}>
@@ -44,23 +41,6 @@ export function CartPage() {
           <span className="section-accent-bar" />
           <span>Wholesale Cart ({cart.totalUnits} units)</span>
         </h1>
-      </div>
-
-      {/* Free Freight Banner */}
-      <div
-        className="card"
-        style={{
-          padding: '12px 16px',
-          background: remainingForFree === 0 ? '#dcfce7' : '#fff7ed',
-          borderColor: remainingForFree === 0 ? '#86efac' : '#fed7aa',
-          fontSize: 13,
-          fontWeight: 700,
-          color: remainingForFree === 0 ? '#166534' : '#9a3412',
-        }}
-      >
-        {remainingForFree === 0
-          ? 'Free Wholesale Freight unlocked on this order!'
-          : `Add ${formatCurrency(remainingForFree)} more to unlock FREE shipping (otherwise ₹150 flat freight).`}
       </div>
 
       <div
@@ -185,10 +165,6 @@ export function CartPage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, color: '#475569' }}>
             <span>Subtotal ({cart.totalUnits} pcs)</span>
             <strong>{formatCurrency(cart.subtotal)}</strong>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, color: '#475569' }}>
-            <span>Wholesale Freight</span>
-            <strong>{cart.shippingFee === 0 ? 'FREE' : formatCurrency(cart.shippingFee)}</strong>
           </div>
           <hr style={{ border: 'none', borderTop: '1px solid #e2e8f0' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 18, fontWeight: 800, color: '#0b1f3a' }}>

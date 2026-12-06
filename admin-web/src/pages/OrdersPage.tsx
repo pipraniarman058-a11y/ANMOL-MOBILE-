@@ -211,7 +211,7 @@ export function OrdersPage() {
 
             <div style={{ marginBottom: 16, fontSize: 14 }}>
               <strong>Grand Total:</strong> ₹{selectedOrder.totalAmount.toLocaleString('en-IN')}{' '}
-              (Subtotal ₹{selectedOrder.subtotal} + Shipping ₹{selectedOrder.shippingFee})
+              (Products Subtotal ₹{selectedOrder.subtotal.toLocaleString('en-IN')})
             </div>
 
             <div style={{ marginBottom: 16 }}>

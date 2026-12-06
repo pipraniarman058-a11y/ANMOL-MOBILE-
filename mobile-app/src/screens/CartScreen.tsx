@@ -43,8 +43,6 @@ export function CartScreen({ navigation }: { navigation: any }) {
     }
   }
 
-  const remainingForFreeShipping = Math.max(0, 5000 - cart.subtotal);
-
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       {loading && cart.items.length === 0 ? (
@@ -68,15 +66,6 @@ export function CartScreen({ navigation }: { navigation: any }) {
       ) : (
         <>
           <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
-            <View style={styles.shippingBanner}>
-              <Ionicons name="car-outline" size={18} color={COLORS.navy} />
-              <Text style={styles.shippingText}>
-                {remainingForFreeShipping === 0
-                  ? 'Free wholesale freight unlocked on this order!'
-                  : `Add ₹${remainingForFreeShipping.toLocaleString('en-IN')} more for FREE freight`}
-              </Text>
-            </View>
-
             {cart.items.map((item) => (
               <View key={item.product._id} style={styles.itemCard}>
                 <View style={{ flex: 1 }}>
@@ -124,12 +113,6 @@ export function CartScreen({ navigation }: { navigation: any }) {
               <View style={styles.summaryRow}>
                 <Text style={styles.summaryLabel}>Subtotal ({cart.totalUnits} units)</Text>
                 <Text style={styles.summaryValue}>₹{cart.subtotal.toLocaleString('en-IN')}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>Wholesale Freight</Text>
-                <Text style={styles.summaryValue}>
-                  {cart.shippingFee === 0 ? 'FREE' : `₹${cart.shippingFee}`}
-                </Text>
               </View>
               <View style={[styles.summaryRow, styles.totalRow]}>
                 <Text style={styles.totalLabel}>Payable Total</Text>

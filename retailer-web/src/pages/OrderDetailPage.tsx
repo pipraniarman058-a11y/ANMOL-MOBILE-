@@ -194,10 +194,6 @@ export function OrderDetailPage() {
             <span>Subtotal</span>
             <span>{formatCurrency(order.subtotal)}</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span>Freight</span>
-            <span>{order.shippingFee === 0 ? 'FREE' : formatCurrency(order.shippingFee)}</span>
-          </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 17, fontWeight: 800, color: '#0b1f3a' }}>
             <span>Total</span>
             <span>{formatCurrency(order.totalAmount)}</span>
