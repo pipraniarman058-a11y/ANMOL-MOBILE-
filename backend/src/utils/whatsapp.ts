@@ -7,6 +7,7 @@ export interface WhatsappOrderNotification {
   displayPhone: string;
   messageText: string;
   waUrl: string;
+  appDeepLink: string;
   dispatchedViaApi: boolean;
 }
 
@@ -29,8 +30,9 @@ export function buildOrderWhatsappMessage(params: {
   order: IOrder;
   retailer?: { shopName?: string; ownerName?: string; mobile?: string; city?: string } | null;
   recentOrders?: Array<Pick<IOrder, 'orderNumber' | 'totalAmount' | 'orderStatus' | 'paymentMethod' | 'createdAt'>>;
+  totalOrderCount?: number;
 }): string {
-  const { order, retailer, recentOrders = [] } = params;
+  const { order, retailer, recentOrders = [], totalOrderCount } = params;
   const shopName = retailer?.shopName || order.deliveryAddress.recipientName || 'Retailer';
   const ownerName = retailer?.ownerName || order.deliveryAddress.recipientName || '';
   const mobile = retailer?.mobile || order.deliveryAddress.phone || '';
@@ -46,19 +48,21 @@ export function buildOrderWhatsappMessage(params: {
 
   const historyOrders = recentOrders
     .filter((o) => o.orderNumber !== order.orderNumber)
-    .slice(0, 4);
+    .slice(0, 5);
+
+  const countLabel = typeof totalOrderCount === 'number' ? totalOrderCount : historyOrders.length + 1;
 
   const historyLines =
     historyOrders.length > 0
       ? [
           '',
-          `*Retailer Previous Order History (${historyOrders.length}):*`,
+          `*Retailer Order History (Total ${countLabel} orders, Last ${historyOrders.length}):*`,
           ...historyOrders.map(
             (h) =>
               `- #${h.orderNumber} | Rs.${h.totalAmount.toLocaleString('en-IN')} | ${h.paymentMethod} | ${h.orderStatus} (${new Date(h.createdAt).toLocaleDateString('en-IN')})`
           ),
         ]
-      : ['', '*Retailer Order History:* First order from this retailer'];
+      : ['', `*Retailer Order History:* Total ${countLabel} order (First order from this retailer)`];
 
   const lines = [
     '*ANMOL MOBILE - WHOLESALE ORDER*',
@@ -90,27 +94,32 @@ export async function buildOrderWhatsappNotification(
   const adminNumber = normalizeWhatsappNumber(env.ADMIN_WHATSAPP_NUMBER);
   const displayPhone = formatDisplayWhatsappPhone(adminNumber);
 
-  const [retailer, recentOrders] = await Promise.all([
+  const [retailer, recentOrders, totalOrderCount] = await Promise.all([
     Retailer.findById(retailerId).select('shopName ownerName mobile city').lean(),
     Order.find({ retailer: retailerId })
       .sort({ createdAt: -1 })
-      .limit(5)
+      .limit(6)
       .select('orderNumber totalAmount orderStatus paymentMethod createdAt')
       .lean(),
+    Order.countDocuments({ retailer: retailerId }),
   ]);
 
   const messageText = buildOrderWhatsappMessage({
     order,
     retailer,
     recentOrders,
+    totalOrderCount,
   });
-  const waUrl = `https://wa.me/${adminNumber}?text=${encodeURIComponent(messageText)}`;
+  const encoded = encodeURIComponent(messageText);
+  const waUrl = `https://wa.me/${adminNumber}?text=${encoded}`;
+  const appDeepLink = `whatsapp://send?phone=${adminNumber}&text=${encoded}`;
 
   return {
     adminNumber,
     displayPhone,
     messageText,
     waUrl,
+    appDeepLink,
     dispatchedViaApi: false,
   };
 }

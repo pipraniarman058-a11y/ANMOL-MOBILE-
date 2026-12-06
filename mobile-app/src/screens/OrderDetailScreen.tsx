@@ -7,38 +7,30 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   RefreshControl,
-  Linking,
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { openAdminWhatsappDirect, WhatsappNotificationPayload } from '../utils/whatsapp';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
 
-interface WhatsappPayload {
-  adminNumber: string;
-  displayPhone: string;
-  messageText: string;
-  waUrl: string;
-}
-
 export function OrderDetailScreen({ route, navigation }: { route: any; navigation: any }) {
   const { support, retailer } = useAuth();
-  const { orderId, justPlaced, whatsappUrl, whatsappDisplayPhone } = route.params as {
+  const { orderId, justPlaced, whatsappNotification } = route.params as {
     orderId: string;
     justPlaced?: boolean;
-    whatsappUrl?: string;
-    whatsappDisplayPhone?: string;
+    whatsappNotification?: WhatsappNotificationPayload;
   };
   const [order, setOrder] = useState<Order | null>(null);
-  const [waInfo, setWaInfo] = useState<WhatsappPayload | null>(null);
+  const [waInfo, setWaInfo] = useState<WhatsappNotificationPayload | null>(whatsappNotification || null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadOrder = useCallback(async () => {
     try {
-      const res = await apiRequest<{ order: Order; whatsappNotification?: WhatsappPayload }>(
+      const res = await apiRequest<{ order: Order; whatsappNotification?: WhatsappNotificationPayload }>(
         `/api/orders/${orderId}`
       );
       setOrder(res.order);
@@ -73,7 +65,7 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
 
   const displayTotal = order.totalAmount;
   const adminWaDigits = (support?.whatsapp || '918487864597').replace(/\D/g, '');
-  const adminWaLabel = waInfo?.displayPhone || whatsappDisplayPhone || support?.whatsapp || '+91-8487864597';
+  const adminWaLabel = waInfo?.displayPhone || support?.whatsapp || '+91-8487864597';
   const fallbackMessage = [
     '*ANMOL MOBILE - WHOLESALE ORDER*',
     `Order No: #${order.orderNumber}`,
@@ -86,15 +78,18 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
     ),
     `Grand Total: Rs.${order.totalAmount.toLocaleString('en-IN')}`,
   ].join('\n');
-  const resolvedWaUrl =
-    waInfo?.waUrl ||
-    whatsappUrl ||
-    `https://wa.me/${adminWaDigits}?text=${encodeURIComponent(fallbackMessage)}`;
 
-  function openAdminWhatsapp() {
-    Linking.openURL(resolvedWaUrl).catch(() =>
-      Alert.alert('WhatsApp Unavailable', `Please open WhatsApp and send order to ${adminWaLabel}.`)
-    );
+  async function openAdminWhatsapp() {
+    const opened = await openAdminWhatsappDirect({
+      adminNumber: waInfo?.adminNumber || adminWaDigits,
+      displayPhone: adminWaLabel,
+      messageText: waInfo?.messageText || fallbackMessage,
+      waUrl: waInfo?.waUrl,
+      appDeepLink: waInfo?.appDeepLink,
+    });
+    if (!opened) {
+      Alert.alert('WhatsApp Unavailable', `Please open WhatsApp and send order to ${adminWaLabel}.`);
+    }
   }
 
   return (

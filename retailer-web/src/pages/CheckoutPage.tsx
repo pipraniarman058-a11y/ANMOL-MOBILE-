@@ -133,12 +133,18 @@ export function CheckoutPage() {
                   razorpaySignature: response.razorpay_signature,
                 }),
               });
-              if (verified.whatsappNotification?.waUrl && !verified.whatsappNotification.dispatchedViaApi) {
-                window.open(verified.whatsappNotification.waUrl, '_blank', 'noopener,noreferrer');
-              }
               await refreshCart();
               showToast('Payment verified & order confirmed!');
-              navigate(`/orders/${res.order._id}`, { replace: true });
+              navigate(`/orders/${res.order._id}`, {
+                replace: true,
+                state: { justPlaced: true, whatsappUrl: verified.whatsappNotification?.waUrl },
+              });
+              if (verified.whatsappNotification?.waUrl && !verified.whatsappNotification.dispatchedViaApi) {
+                const popup = window.open(verified.whatsappNotification.waUrl, '_blank', 'noopener,noreferrer');
+                if (!popup) {
+                  window.location.assign(verified.whatsappNotification.waUrl);
+                }
+              }
             } catch (err) {
               showToast(err instanceof Error ? err.message : 'Payment verification failed', 'error');
               await refreshCart();
@@ -158,15 +164,18 @@ export function CheckoutPage() {
         return;
       }
 
-      if (res.whatsappNotification?.waUrl && !res.whatsappNotification.dispatchedViaApi) {
-        window.open(res.whatsappNotification.waUrl, '_blank', 'noopener,noreferrer');
-      }
       await refreshCart();
       showToast(`Order ${res.order.orderNumber} placed!`);
       navigate(`/orders/${res.order._id}`, {
         replace: true,
         state: { justPlaced: true, whatsappUrl: res.whatsappNotification?.waUrl },
       });
+      if (res.whatsappNotification?.waUrl && !res.whatsappNotification.dispatchedViaApi) {
+        const popup = window.open(res.whatsappNotification.waUrl, '_blank', 'noopener,noreferrer');
+        if (!popup) {
+          window.location.assign(res.whatsappNotification.waUrl);
+        }
+      }
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to place order', 'error');
     } finally {
