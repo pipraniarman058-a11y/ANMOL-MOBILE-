@@ -11,10 +11,13 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
+import { buildOrderHistoryWhatsappMessage, openAdminWhatsappDirect } from '../utils/whatsapp';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
 
 export function OrdersScreen({ navigation }: { navigation: any }) {
+  const { retailer, support } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -84,7 +87,28 @@ export function OrdersScreen({ navigation }: { navigation: any }) {
               </Text>
               <View style={[styles.rowBetween, { marginTop: 10 }]}>
                 <Text style={styles.amount}>₹{item.totalAmount.toLocaleString('en-IN')}</Text>
-                <Text style={styles.trackLink}>View Details →</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <TouchableOpacity
+                    style={styles.waPillBtn}
+                    onPress={() => {
+                      const messageText = buildOrderHistoryWhatsappMessage({
+                        order: item,
+                        recentOrders: orders,
+                        shopName: retailer?.shopName,
+                        ownerName: retailer?.ownerName,
+                        mobile: retailer?.mobile,
+                      });
+                      void openAdminWhatsappDirect({
+                        adminNumber: (support?.whatsapp || '918487864597').replace(/\D/g, ''),
+                        messageText,
+                      });
+                    }}
+                  >
+                    <Ionicons name="logo-whatsapp" size={14} color={COLORS.white} />
+                    <Text style={styles.waPillText}>Admin WhatsApp</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.trackLink}>Details →</Text>
+                </View>
               </View>
             </TouchableOpacity>
           )}
@@ -122,5 +146,15 @@ const styles = StyleSheet.create({
   badgeText: { color: COLORS.orangeDark, fontSize: 11, fontWeight: '800' },
   meta: { fontSize: 12, color: COLORS.textMuted, marginTop: 4 },
   amount: { fontSize: 17, fontWeight: '900', color: COLORS.text },
+  waPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  waPillText: { color: COLORS.white, fontSize: 11.5, fontWeight: '800' },
   trackLink: { fontSize: 12, fontWeight: '800', color: COLORS.orange },
 });

@@ -123,9 +123,12 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
         return;
       }
 
-      if (res.whatsappNotification && !res.whatsappNotification.dispatchedViaApi) {
-        void openAdminWhatsappDirect(res.whatsappNotification);
-      }
+      const whatsappPayload = res.whatsappNotification || {
+        adminNumber: '918487864597',
+        displayPhone: '+91-8487864597',
+      };
+
+      await openAdminWhatsappDirect(whatsappPayload);
 
       navigation.replace('OrderDetail', {
         orderId: res.order._id,
@@ -164,9 +167,12 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
           }),
         });
         setRzpSession(null);
-        if (verified.whatsappNotification && !verified.whatsappNotification.dispatchedViaApi) {
-          void openAdminWhatsappDirect(verified.whatsappNotification);
-        }
+        await openAdminWhatsappDirect(
+          verified.whatsappNotification || {
+            adminNumber: '918487864597',
+            displayPhone: '+91-8487864597',
+          }
+        );
         navigation.replace('OrderDetail', {
           orderId: verified.order._id,
           justPlaced: true,

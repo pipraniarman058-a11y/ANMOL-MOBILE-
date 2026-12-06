@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, ChevronRight } from 'lucide-react';
+import { Package, ChevronRight, MessageCircle } from 'lucide-react';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Order } from '../types';
 import { formatCurrency } from '../utils/categoryVisuals';
 
 export function OrdersPage() {
+  const { retailer, support } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
   const [statusFilter, setStatusFilter] = useState('');
   const [loading, setLoading] = useState(true);
@@ -102,6 +104,50 @@ export function OrdersPage() {
                 <strong style={{ color: '#0b1f3a', fontSize: 16 }}>
                   {formatCurrency(ord.totalAmount)}
                 </strong>
+                <button
+                  type="button"
+                  className="btn"
+                  style={{
+                    background: '#16a34a',
+                    color: '#fff',
+                    padding: '6px 11px',
+                    fontSize: 12,
+                    borderRadius: 999,
+                  }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const adminWaDigits = (support?.whatsapp || '918487864597').replace(/\D/g, '') || '918487864597';
+                    const history = orders.filter((o) => o.orderNumber !== ord.orderNumber).slice(0, 5);
+                    const text = [
+                      '*ANMOL MOBILE - WHOLESALE ORDER*',
+                      `Order No: #${ord.orderNumber}`,
+                      `Date: ${new Date(ord.createdAt).toLocaleString('en-IN')}`,
+                      `Status: ${ord.orderStatus} | Payment: ${ord.paymentMethod} (${ord.paymentStatus})`,
+                      `Retailer: ${retailer?.shopName || ord.deliveryAddress.recipientName} (${retailer?.mobile || ord.deliveryAddress.phone})`,
+                      ...ord.items.map(
+                        (it, idx) => `${idx + 1}. ${it.name} (${it.sku}) - ${it.quantity} x Rs.${it.unitPrice} = Rs.${it.lineSubtotal}`
+                      ),
+                      `*Grand Total: Rs.${ord.totalAmount.toLocaleString('en-IN')}*`,
+                      ...(history.length > 0
+                        ? [
+                            '',
+                            `*Retailer Order History (Total ${orders.length}, Last ${history.length}):*`,
+                            ...history.map(
+                              (h) => `- #${h.orderNumber} | Rs.${h.totalAmount.toLocaleString('en-IN')} | ${h.paymentMethod} | ${h.orderStatus}`
+                            ),
+                          ]
+                        : []),
+                    ].join('\n');
+                    window.open(
+                      `https://wa.me/${adminWaDigits}?text=${encodeURIComponent(text)}`,
+                      '_blank',
+                      'noopener,noreferrer'
+                    );
+                  }}
+                >
+                  <MessageCircle size={13} /> Admin WhatsApp
+                </button>
                 <ChevronRight size={18} color="#94a3b8" />
               </div>
             </Link>
