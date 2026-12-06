@@ -22,14 +22,14 @@ export function OrdersPage() {
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
-      <div className="section-header" style={{ flexWrap: 'wrap' }}>
+      <div className="section-header" style={{ flexWrap: 'wrap', gap: 10 }}>
         <h1 className="section-title">
           <span className="section-accent-bar" />
           <span>Wholesale Orders</span>
         </h1>
         <select
           className="select"
-          style={{ width: 'auto', minWidth: 170 }}
+          style={{ width: 'auto', minWidth: 140, maxWidth: '100%' }}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
@@ -66,10 +66,12 @@ export function OrdersPage() {
                 justifyContent: 'space-between',
                 alignItems: 'center',
                 gap: 12,
+                width: '100%',
+                minWidth: 0,
               }}
             >
-              <div>
-                <div style={{ fontWeight: 800, color: '#0b1f3a', fontSize: 15 }}>
+              <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                <div style={{ fontWeight: 800, color: '#0b1f3a', fontSize: 15, overflowWrap: 'anywhere' }}>
                   Order #{ord.orderNumber}
                 </div>
                 <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>
@@ -78,7 +80,15 @@ export function OrdersPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: 8,
+                  maxWidth: '100%',
+                }}
+              >
                 <span
                   className={`badge ${
                     ord.orderStatus === 'DELIVERED'

@@ -71,7 +71,7 @@ export function PaymentsPage() {
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
                 <span className="badge badge-success">{pay.status}</span>
                 <strong style={{ fontSize: 16, color: '#0b1f3a' }}>{formatCurrency(pay.amount)}</strong>
                 <button

@@ -33,8 +33,18 @@
 
 html,
 body {
-  overflow-x: hidden;
+  width: 100%;
   max-width: 100%;
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  touch-action: pan-y;
+  -webkit-text-size-adjust: 100%;
+}
+
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -50,6 +60,11 @@ a {
   text-decoration: none;
 }
 
+a,
+button {
+  touch-action: manipulation;
+}
+
 button,
 input,
 select,
@@ -62,7 +77,8 @@ textarea {
   display: flex;
   flex-direction: column;
   width: 100%;
-  overflow-x: hidden;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 /* Sticky Top Header */
@@ -305,6 +321,13 @@ textarea {
   }
   .main-container {
     padding: 14px 14px 92px;
+    overflow-x: clip;
+  }
+  .top-search-form input,
+  .input,
+  .select,
+  .textarea {
+    font-size: 16px;
   }
   .mobile-bottom-nav {
     display: grid;
@@ -358,6 +381,8 @@ textarea {
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
   box-shadow: var(--shadow-sm);
+  max-width: 100%;
+  min-width: 0;
 }
 
 .section-header {
