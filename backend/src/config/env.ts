@@ -31,7 +31,7 @@ const envSchema = z.object({
   RAZORPAY_KEY_SECRET: z.string().optional().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().optional().default(''),
 
-  ADMIN_WHATSAPP_NUMBER: z.string().optional().default('918487864567'),
+  ADMIN_WHATSAPP_NUMBER: z.string().optional().default('918487864597'),
   WHATSAPP_CLOUD_TOKEN: z.string().optional().default(''),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional().default(''),
   WHATSAPP_WEBHOOK_URL: z.string().optional().default(''),

@@ -227,11 +227,11 @@ export function OrdersScreen() {
                       ),
                       `Grand Total: Rs.${selected.totalAmount.toLocaleString('en-IN')}`,
                     ].join('\n');
-                    Linking.openURL(`https://wa.me/918487864567?text=${encodeURIComponent(text)}`).catch(() => undefined);
+                    Linking.openURL(`https://wa.me/918487864597?text=${encodeURIComponent(text)}`).catch(() => undefined);
                   }}
                 >
                   <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
-                    Send Order to Admin WhatsApp (8487864567)
+                    Send Order to Admin WhatsApp (8487864597)
                   </Text>
                 </TouchableOpacity>
 

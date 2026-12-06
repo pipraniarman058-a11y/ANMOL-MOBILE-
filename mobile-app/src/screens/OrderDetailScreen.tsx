@@ -72,8 +72,8 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
   }
 
   const displayTotal = order.totalAmount;
-  const adminWaDigits = (support?.whatsapp || '918487864567').replace(/\D/g, '');
-  const adminWaLabel = waInfo?.displayPhone || whatsappDisplayPhone || support?.whatsapp || '+91-8487864567';
+  const adminWaDigits = (support?.whatsapp || '918487864597').replace(/\D/g, '');
+  const adminWaLabel = waInfo?.displayPhone || whatsappDisplayPhone || support?.whatsapp || '+91-8487864597';
   const fallbackMessage = [
     '*ANMOL MOBILE - WHOLESALE ORDER*',
     `Order No: #${order.orderNumber}`,

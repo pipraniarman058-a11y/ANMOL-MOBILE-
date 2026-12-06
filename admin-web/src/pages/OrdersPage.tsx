@@ -236,7 +236,7 @@ export function OrdersPage() {
 
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
               <a
-                href={`https://wa.me/918487864567?text=${encodeURIComponent(
+                href={`https://wa.me/918487864597?text=${encodeURIComponent(
                   [
                     '*ANMOL MOBILE - ORDER RECORD*',
                     `Order: #${selectedOrder.orderNumber} (${selectedOrder.orderStatus})`,
@@ -253,7 +253,7 @@ export function OrdersPage() {
                 className="btn"
                 style={{ background: '#16a34a', color: '#fff' }}
               >
-                Send to Admin WhatsApp (8487864567)
+                Send to Admin WhatsApp (8487864597)
               </a>
               <button className="btn btn-outline" onClick={() => setSelectedOrder(null)}>
                 Close

@@ -50,8 +50,8 @@ export function OrderDetailPage() {
     );
   }
 
-  const adminWaDigits = (support?.whatsapp || '918487864567').replace(/\D/g, '');
-  const adminWaLabel = waInfo?.displayPhone || support?.whatsapp || '+91-8487864567';
+  const adminWaDigits = (support?.whatsapp || '918487864597').replace(/\D/g, '');
+  const adminWaLabel = waInfo?.displayPhone || support?.whatsapp || '+91-8487864597';
   const fallbackWaText = [
     '*ANMOL MOBILE - WHOLESALE ORDER*',
     `Order No: #${order.orderNumber}`,

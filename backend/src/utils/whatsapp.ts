@@ -11,8 +11,8 @@ export interface WhatsappOrderNotification {
 }
 
 export function normalizeWhatsappNumber(raw?: string): string {
-  const digits = (raw || env.ADMIN_WHATSAPP_NUMBER || '918487864567').replace(/\D/g, '');
-  if (!digits) return '918487864567';
+  const digits = (raw || env.ADMIN_WHATSAPP_NUMBER || '918487864597').replace(/\D/g, '');
+  if (!digits) return '918487864597';
   if (digits.length === 10) return `91${digits}`;
   return digits;
 }
