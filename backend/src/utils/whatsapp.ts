@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { env } from '../config/env';
 import { IOrder, Order } from '../models/Order';
 import { Retailer } from '../models/Retailer';
@@ -8,6 +9,8 @@ export interface WhatsappOrderNotification {
   messageText: string;
   waUrl: string;
   appDeepLink: string;
+  pdfPath: string;
+  pdfShareUrl?: string;
   dispatchedViaApi: boolean;
 }
 
@@ -26,13 +29,31 @@ export function formatDisplayWhatsappPhone(raw?: string): string {
   return `+${normalized}`;
 }
 
+export function createOrderPdfSignature(orderId: string, retailerId: string): string {
+  return crypto
+    .createHmac('sha256', env.JWT_ACCESS_SECRET)
+    .update(`${orderId}:${retailerId}`)
+    .digest('hex')
+    .slice(0, 24);
+}
+
+export function verifyOrderPdfSignature(orderId: string, retailerId: string, sig: string): boolean {
+  if (!sig || typeof sig !== 'string') return false;
+  const expected = createOrderPdfSignature(orderId, retailerId);
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(sig, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function buildOrderWhatsappMessage(params: {
   order: IOrder;
   retailer?: { shopName?: string; ownerName?: string; mobile?: string; city?: string } | null;
   recentOrders?: Array<Pick<IOrder, 'orderNumber' | 'totalAmount' | 'orderStatus' | 'paymentMethod' | 'createdAt'>>;
   totalOrderCount?: number;
+  pdfShareUrl?: string;
 }): string {
-  const { order, retailer, recentOrders = [], totalOrderCount } = params;
+  const { order, retailer, recentOrders = [], totalOrderCount, pdfShareUrl } = params;
   const shopName = retailer?.shopName || order.deliveryAddress.recipientName || 'Retailer';
   const ownerName = retailer?.ownerName || order.deliveryAddress.recipientName || '';
   const mobile = retailer?.mobile || order.deliveryAddress.phone || '';
@@ -82,6 +103,7 @@ export function buildOrderWhatsappMessage(params: {
     `*Grand Total: Rs.${order.totalAmount.toLocaleString('en-IN')}*`,
     ...(order.notes ? [`Notes: ${order.notes}`] : []),
     ...historyLines,
+    ...(pdfShareUrl ? ['', `*ANMOL MOBILE Order History PDF:* ${pdfShareUrl}`] : []),
   ];
 
   return lines.join('\n');
@@ -89,10 +111,16 @@ export function buildOrderWhatsappMessage(params: {
 
 export async function buildOrderWhatsappNotification(
   order: IOrder,
-  retailerId: string
+  retailerId: string,
+  publicBaseUrl?: string
 ): Promise<WhatsappOrderNotification> {
   const adminNumber = normalizeWhatsappNumber(env.ADMIN_WHATSAPP_NUMBER);
   const displayPhone = formatDisplayWhatsappPhone(adminNumber);
+  const orderId = order._id.toString();
+  const sig = createOrderPdfSignature(orderId, retailerId);
+  const pdfPath = `/api/orders/shared-pdf/${orderId}?sig=${sig}`;
+  const cleanBase = publicBaseUrl ? publicBaseUrl.replace(/\/$/, '') : '';
+  const pdfShareUrl = cleanBase ? `${cleanBase}${pdfPath}` : undefined;
 
   const [retailer, recentOrders, totalOrderCount] = await Promise.all([
     Retailer.findById(retailerId).select('shopName ownerName mobile city').lean(),
@@ -109,6 +137,7 @@ export async function buildOrderWhatsappNotification(
     retailer,
     recentOrders,
     totalOrderCount,
+    pdfShareUrl,
   });
   const encoded = encodeURIComponent(messageText);
   const waUrl = `https://wa.me/${adminNumber}?text=${encoded}`;
@@ -120,15 +149,18 @@ export async function buildOrderWhatsappNotification(
     messageText,
     waUrl,
     appDeepLink,
+    pdfPath,
+    pdfShareUrl,
     dispatchedViaApi: false,
   };
 }
 
 export async function notifyAdminOrderOnWhatsapp(
   order: IOrder,
-  retailerId: string
+  retailerId: string,
+  publicBaseUrl?: string
 ): Promise<WhatsappOrderNotification> {
-  const notification = await buildOrderWhatsappNotification(order, retailerId);
+  const notification = await buildOrderWhatsappNotification(order, retailerId, publicBaseUrl);
 
   try {
     if (env.WHATSAPP_CLOUD_TOKEN && env.WHATSAPP_PHONE_NUMBER_ID) {
@@ -163,6 +195,7 @@ export async function notifyAdminOrderOnWhatsapp(
           paymentMethod: order.paymentMethod,
           message: notification.messageText,
           waUrl: notification.waUrl,
+          pdfShareUrl: notification.pdfShareUrl,
         }),
       });
       if (resp.ok) {

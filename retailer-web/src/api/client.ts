@@ -201,3 +201,44 @@ export async function downloadCatalogPdf(): Promise<void> {
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export async function shareOrDownloadOrderPdf(orderId: string, orderNumber: string): Promise<void> {
+  const { accessToken } = getStoredTokens();
+  const res = await fetch(`${API_BASE}/api/orders/${orderId}/pdf`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error('Could not generate ANMOL MOBILE Order History PDF');
+  }
+  const blob = await res.blob();
+  const fileName = `ANMOL-MOBILE-Order-${orderNumber.replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`;
+  const nav = navigator as Navigator & {
+    canShare?: (data: { files: File[] }) => boolean;
+    share?: (data: { title?: string; text?: string; files?: File[] }) => Promise<void>;
+  };
+
+  if (typeof File !== 'undefined' && nav.share) {
+    const file = new File([blob], fileName, { type: 'application/pdf' });
+    if (!nav.canShare || nav.canShare({ files: [file] })) {
+      try {
+        await nav.share({
+          title: `ANMOL MOBILE Order #${orderNumber}`,
+          text: `ANMOL MOBILE Order History PDF (#${orderNumber}) for Admin WhatsApp (+91-8487864597)`,
+          files: [file],
+        });
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+      }
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiRequest } from '../api/client';
+import { apiRequest, downloadAdminOrderPdf } from '../api/client';
 import { Order } from '../types';
 
 const STATUS_OPTIONS = [
@@ -235,26 +235,35 @@ export function OrdersPage() {
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
-              <a
-                href={`https://wa.me/918487864597?text=${encodeURIComponent(
-                  [
-                    '*ANMOL MOBILE - ORDER RECORD*',
-                    `Order: #${selectedOrder.orderNumber} (${selectedOrder.orderStatus})`,
-                    `Retailer: ${typeof selectedOrder.retailer === 'object' ? `${selectedOrder.retailer.shopName} (${selectedOrder.retailer.mobile})` : selectedOrder.deliveryAddress.recipientName}`,
-                    `Payment: ${selectedOrder.paymentMethod} (${selectedOrder.paymentStatus})`,
-                    ...selectedOrder.items.map(
-                      (it, idx) => `${idx + 1}. ${it.name} (${it.sku}) x ${it.quantity} = Rs.${it.lineSubtotal}`
-                    ),
-                    `Grand Total: Rs.${selectedOrder.totalAmount.toLocaleString('en-IN')}`,
-                  ].join('\n')
-                )}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="btn"
-                style={{ background: '#16a34a', color: '#fff' }}
-              >
-                Send to Admin WhatsApp (8487864597)
-              </a>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-navy"
+                  onClick={() => downloadAdminOrderPdf(selectedOrder._id, selectedOrder.orderNumber)}
+                >
+                  Download ANMOL MOBILE PDF
+                </button>
+                <a
+                  href={`https://wa.me/918487864597?text=${encodeURIComponent(
+                    [
+                      '*ANMOL MOBILE - ORDER RECORD*',
+                      `Order: #${selectedOrder.orderNumber} (${selectedOrder.orderStatus})`,
+                      `Retailer: ${typeof selectedOrder.retailer === 'object' ? `${selectedOrder.retailer.shopName} (${selectedOrder.retailer.mobile})` : selectedOrder.deliveryAddress.recipientName}`,
+                      `Payment: ${selectedOrder.paymentMethod} (${selectedOrder.paymentStatus})`,
+                      ...selectedOrder.items.map(
+                        (it, idx) => `${idx + 1}. ${it.name} (${it.sku}) x ${it.quantity} = Rs.${it.lineSubtotal}`
+                      ),
+                      `Grand Total: Rs.${selectedOrder.totalAmount.toLocaleString('en-IN')}`,
+                    ].join('\n')
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn"
+                  style={{ background: '#16a34a', color: '#fff' }}
+                >
+                  Send to Admin WhatsApp (8487864597)
+                </a>
+              </div>
               <button className="btn btn-outline" onClick={() => setSelectedOrder(null)}>
                 Close
               </button>

@@ -13,7 +13,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { RazorpayWebView } from '../components/RazorpayWebView';
 import { apiRequest } from '../api/client';
-import { openAdminWhatsappDirect } from '../utils/whatsapp';
+import { openAdminWhatsappDirect, shareOrderHistoryPdf } from '../utils/whatsapp';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { Address, CreditAccount, Order } from '../types';
@@ -128,7 +128,14 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
         displayPhone: '+91-8487864597',
       };
 
-      await openAdminWhatsappDirect(whatsappPayload);
+      const sharedPdf = await shareOrderHistoryPdf({
+        orderId: res.order._id,
+        orderNumber: res.order.orderNumber,
+        pdfPath: res.whatsappNotification?.pdfPath,
+      });
+      if (!sharedPdf) {
+        await openAdminWhatsappDirect(whatsappPayload);
+      }
 
       navigation.replace('OrderDetail', {
         orderId: res.order._id,
@@ -167,12 +174,19 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
           }),
         });
         setRzpSession(null);
-        await openAdminWhatsappDirect(
-          verified.whatsappNotification || {
-            adminNumber: '918487864597',
-            displayPhone: '+91-8487864597',
-          }
-        );
+        const sharedPdf = await shareOrderHistoryPdf({
+          orderId: verified.order._id,
+          orderNumber: verified.order.orderNumber,
+          pdfPath: verified.whatsappNotification?.pdfPath,
+        });
+        if (!sharedPdf) {
+          await openAdminWhatsappDirect(
+            verified.whatsappNotification || {
+              adminNumber: '918487864597',
+              displayPhone: '+91-8487864597',
+            }
+          );
+        }
         navigation.replace('OrderDetail', {
           orderId: verified.order._id,
           justPlaced: true,

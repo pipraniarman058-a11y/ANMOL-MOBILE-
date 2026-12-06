@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Package, ChevronRight, MessageCircle } from 'lucide-react';
-import { apiRequest } from '../api/client';
+import { Package, ChevronRight, MessageCircle, FileDown } from 'lucide-react';
+import { apiRequest, shareOrDownloadOrderPdf } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Order } from '../types';
 import { formatCurrency } from '../utils/categoryVisuals';
@@ -104,6 +104,18 @@ export function OrdersPage() {
                 <strong style={{ color: '#0b1f3a', fontSize: 16 }}>
                   {formatCurrency(ord.totalAmount)}
                 </strong>
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  style={{ padding: '6px 10px', fontSize: 12, borderRadius: 999 }}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    void shareOrDownloadOrderPdf(ord._id, ord.orderNumber);
+                  }}
+                >
+                  <FileDown size={13} /> PDF
+                </button>
                 <button
                   type="button"
                   className="btn"

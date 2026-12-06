@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, MessageCircle } from 'lucide-react';
-import { apiRequest, resolveImageUrl } from '../api/client';
+import { ArrowLeft, FileDown, MessageCircle } from 'lucide-react';
+import { apiRequest, resolveImageUrl, shareOrDownloadOrderPdf } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Order } from '../types';
 import { formatCurrency } from '../utils/categoryVisuals';
@@ -22,6 +22,7 @@ export function OrderDetailPage() {
   const [order, setOrder] = useState<Order | null>(null);
   const [waInfo, setWaInfo] = useState<WhatsappPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sharingPdf, setSharingPdf] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -74,15 +75,34 @@ export function OrderDetailPage() {
         <Link to="/orders" className="btn btn-outline" style={{ padding: '8px 14px' }}>
           <ArrowLeft size={16} /> Back to Orders
         </Link>
-        <a
-          href={resolvedWaUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn"
-          style={{ background: '#16a34a', color: '#fff', padding: '10px 16px' }}
-        >
-          <MessageCircle size={16} /> Send Order &amp; History to Admin WhatsApp ({adminWaLabel})
-        </a>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+          <button
+            type="button"
+            className="btn"
+            style={{ background: '#0b1f3a', color: '#fff', padding: '10px 16px' }}
+            disabled={sharingPdf}
+            onClick={async () => {
+              setSharingPdf(true);
+              try {
+                await shareOrDownloadOrderPdf(order._id, order.orderNumber);
+              } finally {
+                setSharingPdf(false);
+              }
+            }}
+          >
+            <FileDown size={16} />{' '}
+            {sharingPdf ? 'Generating PDF...' : 'Share ANMOL MOBILE PDF'}
+          </button>
+          <a
+            href={resolvedWaUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn"
+            style={{ background: '#16a34a', color: '#fff', padding: '10px 16px' }}
+          >
+            <MessageCircle size={16} /> Admin WhatsApp ({adminWaLabel})
+          </a>
+        </div>
       </div>
 
       {navState?.justPlaced && (

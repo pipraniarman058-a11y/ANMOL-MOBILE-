@@ -635,10 +635,33 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
       .set('Authorization', `Bearer ${pending.accessToken}`)
       .send({ productId: product._id.toString(), quantity: 20 });
 
-    await request(app)
+    const orderCreateRes = await request(app)
       .post('/api/orders')
       .set('Authorization', `Bearer ${pending.accessToken}`)
       .send({ addressId: pending.retailer.defaultAddress, paymentMethod: 'CASH' });
+    expect(orderCreateRes.status).toBe(201);
+    const createdOrderId = orderCreateRes.body.data.order._id as string;
+    const waNotification = orderCreateRes.body.data.whatsappNotification;
+    expect(waNotification.adminNumber).toBe('918487864597');
+    expect(waNotification.pdfPath).toMatch(/^\/api\/orders\/shared-pdf\//);
+
+    // Approved retailer and signed WhatsApp link download branded ANMOL MOBILE Order History PDF
+    const orderPdfRes = await request(app)
+      .get(`/api/orders/${createdOrderId}/pdf`)
+      .set('Authorization', `Bearer ${pending.accessToken}`);
+    expect(orderPdfRes.status).toBe(200);
+    expect(orderPdfRes.headers['content-type']).toContain('application/pdf');
+    const orderPdfStr = orderPdfRes.text || Buffer.from(orderPdfRes.body).toString('utf8');
+    expect(orderPdfStr).toContain('%PDF-1.4');
+    expect(orderPdfStr).toContain('ANMOL MOBILE');
+
+    const sharedPdfRes = await request(app).get(waNotification.pdfPath as string);
+    expect(sharedPdfRes.status).toBe(200);
+    expect(sharedPdfRes.headers['content-type']).toContain('application/pdf');
+    expect(sharedPdfRes.text || Buffer.from(sharedPdfRes.body).toString('utf8')).toContain('ANMOL MOBILE');
+
+    const badSigRes = await request(app).get(`/api/orders/shared-pdf/${createdOrderId}?sig=tampered`);
+    expect(badSigRes.status).toBe(403);
 
     const retailerSchemes = await request(app)
       .get('/api/catalog/schemes')

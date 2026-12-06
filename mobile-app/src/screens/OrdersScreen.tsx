@@ -12,7 +12,11 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { buildOrderHistoryWhatsappMessage, openAdminWhatsappDirect } from '../utils/whatsapp';
+import {
+  buildOrderHistoryWhatsappMessage,
+  openAdminWhatsappDirect,
+  shareOrderHistoryPdf,
+} from '../utils/whatsapp';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
 
@@ -90,22 +94,28 @@ export function OrdersScreen({ navigation }: { navigation: any }) {
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <TouchableOpacity
                     style={styles.waPillBtn}
-                    onPress={() => {
-                      const messageText = buildOrderHistoryWhatsappMessage({
-                        order: item,
-                        recentOrders: orders,
-                        shopName: retailer?.shopName,
-                        ownerName: retailer?.ownerName,
-                        mobile: retailer?.mobile,
+                    onPress={async () => {
+                      const shared = await shareOrderHistoryPdf({
+                        orderId: item._id,
+                        orderNumber: item.orderNumber,
                       });
-                      void openAdminWhatsappDirect({
-                        adminNumber: (support?.whatsapp || '918487864597').replace(/\D/g, ''),
-                        messageText,
-                      });
+                      if (!shared) {
+                        const messageText = buildOrderHistoryWhatsappMessage({
+                          order: item,
+                          recentOrders: orders,
+                          shopName: retailer?.shopName,
+                          ownerName: retailer?.ownerName,
+                          mobile: retailer?.mobile,
+                        });
+                        void openAdminWhatsappDirect({
+                          adminNumber: (support?.whatsapp || '918487864597').replace(/\D/g, ''),
+                          messageText,
+                        });
+                      }
                     }}
                   >
-                    <Ionicons name="logo-whatsapp" size={14} color={COLORS.white} />
-                    <Text style={styles.waPillText}>Admin WhatsApp</Text>
+                    <Ionicons name="document-text-outline" size={14} color={COLORS.white} />
+                    <Text style={styles.waPillText}>Share PDF</Text>
                   </TouchableOpacity>
                   <Text style={styles.trackLink}>Details →</Text>
                 </View>

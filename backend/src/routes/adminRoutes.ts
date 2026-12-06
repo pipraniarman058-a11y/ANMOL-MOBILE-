@@ -27,7 +27,7 @@ import {
   recordRetailerPayment,
   updateRetailerCreditSettings,
 } from '../services/creditService';
-import { updateOrderStatusByAdmin } from '../services/orderService';
+import { generateOrderHistoryPdfBuffer, updateOrderStatusByAdmin } from '../services/orderService';
 import { slugify } from '../utils/jwt';
 import { logAudit } from '../utils/audit';
 import { AppError } from '../utils/errors';
@@ -566,6 +566,24 @@ router.get('/orders', async (req: AuthenticatedRequest, res: Response, next: Nex
       .limit(200);
 
     res.json({ success: true, data: { orders } });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/orders/:id/pdf', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const order = await Order.findById(req.params.id);
+    if (!order) {
+      throw new AppError('Order not found', 404, 'ORDER_NOT_FOUND');
+    }
+    const pdf = await generateOrderHistoryPdfBuffer(order);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="ANMOL-MOBILE-Order-${order.orderNumber}.pdf"`
+    );
+    res.send(pdf);
   } catch (err) {
     next(err);
   }

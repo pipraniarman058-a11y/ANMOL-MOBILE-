@@ -106,3 +106,22 @@ export async function apiRequest<T = unknown>(
 
   return json.data as T;
 }
+
+export async function downloadAdminOrderPdf(orderId: string, orderNumber: string): Promise<void> {
+  const { accessToken } = getStoredTokens();
+  const res = await fetch(`${API_BASE}/api/admin/orders/${orderId}/pdf`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error('Could not generate Order History PDF');
+  }
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `ANMOL-MOBILE-Order-${orderNumber.replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}

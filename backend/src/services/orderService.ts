@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { Cart } from '../models/Cart';
 import { Product } from '../models/Product';
 import { Address } from '../models/Address';
+import { Retailer } from '../models/Retailer';
 import { Order, IOrder, IOrderItem, OrderStatus, PaymentMethod } from '../models/Order';
 import { Payment } from '../models/Payment';
 import { AppError } from '../utils/errors';
@@ -11,8 +12,10 @@ import { getRazorpayClient, verifyRazorpayPaymentSignature } from '../config/raz
 import { isRazorpayConfigured, env } from '../config/env';
 import { emitProductUpdated } from '../config/socket';
 import { logAudit } from '../utils/audit';
+import { buildOrderHistoryPdf } from '../utils/pdfCatalog';
 import {
   buildOrderWhatsappNotification,
+  formatDisplayWhatsappPhone,
   notifyAdminOrderOnWhatsapp,
   WhatsappOrderNotification,
 } from '../utils/whatsapp';
@@ -161,6 +164,7 @@ export async function createRetailerOrder(params: {
   addressId: string;
   paymentMethod: PaymentMethod;
   notes?: string;
+  publicBaseUrl?: string;
 }): Promise<{
   order: IOrder;
   razorpay?: { orderId: string; amount: number; currency: string; keyId: string };
@@ -291,8 +295,8 @@ export async function createRetailerOrder(params: {
 
     const whatsappNotification =
       params.paymentMethod === 'RAZORPAY'
-        ? await buildOrderWhatsappNotification(order, params.retailerId)
-        : await notifyAdminOrderOnWhatsapp(order, params.retailerId);
+        ? await buildOrderWhatsappNotification(order, params.retailerId, params.publicBaseUrl)
+        : await notifyAdminOrderOnWhatsapp(order, params.retailerId, params.publicBaseUrl);
 
     return { order, razorpay: razorpayData, whatsappNotification };
   } catch (err) {
@@ -316,6 +320,7 @@ export async function verifyAndConfirmRazorpayOrderPayment(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
+  publicBaseUrl?: string;
 }): Promise<{
   order: IOrder;
   payment: InstanceType<typeof Payment>;
@@ -411,9 +416,34 @@ export async function verifyAndConfirmRazorpayOrderPayment(params: {
     },
   });
 
-  const whatsappNotification = await notifyAdminOrderOnWhatsapp(order, params.retailerId);
+  const whatsappNotification = await notifyAdminOrderOnWhatsapp(
+    order,
+    params.retailerId,
+    params.publicBaseUrl
+  );
 
   return { order, payment, whatsappNotification };
+}
+
+export async function generateOrderHistoryPdfBuffer(order: IOrder): Promise<Buffer> {
+  const retailerId = order.retailer.toString();
+  const [retailer, recentOrders, totalOrderCount] = await Promise.all([
+    Retailer.findById(retailerId).select('shopName ownerName mobile city state').lean(),
+    Order.find({ retailer: retailerId })
+      .sort({ createdAt: -1 })
+      .limit(20)
+      .select('orderNumber totalAmount orderStatus paymentMethod paymentStatus createdAt items')
+      .lean(),
+    Order.countDocuments({ retailer: retailerId }),
+  ]);
+
+  return buildOrderHistoryPdf({
+    order,
+    retailer,
+    recentOrders,
+    totalOrderCount,
+    adminWhatsappDisplay: formatDisplayWhatsappPhone(),
+  });
 }
 
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {

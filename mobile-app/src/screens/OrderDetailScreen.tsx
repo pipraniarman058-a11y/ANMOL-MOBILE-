@@ -12,7 +12,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { openAdminWhatsappDirect, WhatsappNotificationPayload } from '../utils/whatsapp';
+import {
+  openAdminWhatsappDirect,
+  shareOrderHistoryPdf,
+  WhatsappNotificationPayload,
+} from '../utils/whatsapp';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
 
@@ -27,6 +31,7 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
   const [waInfo, setWaInfo] = useState<WhatsappNotificationPayload | null>(whatsappNotification || null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [sharingPdf, setSharingPdf] = useState(false);
 
   const loadOrder = useCallback(async () => {
     try {
@@ -78,6 +83,23 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
     ),
     `Grand Total: Rs.${order.totalAmount.toLocaleString('en-IN')}`,
   ].join('\n');
+
+  async function handleSharePdf() {
+    if (!order || sharingPdf) return;
+    setSharingPdf(true);
+    try {
+      const ok = await shareOrderHistoryPdf({
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        pdfPath: waInfo?.pdfPath,
+      });
+      if (!ok) {
+        Alert.alert('PDF Error', 'Could not prepare ANMOL MOBILE Order History PDF.');
+      }
+    } finally {
+      setSharingPdf(false);
+    }
+  }
 
   async function openAdminWhatsapp() {
     const opened = await openAdminWhatsappDirect({
@@ -189,9 +211,20 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
         </Text>
       </View>
 
-      <TouchableOpacity style={styles.waBtn} onPress={openAdminWhatsapp}>
-        <Ionicons name="logo-whatsapp" size={20} color={COLORS.white} />
-        <Text style={styles.waBtnText}>Send Order &amp; History on Admin WhatsApp ({adminWaLabel})</Text>
+      <TouchableOpacity style={styles.waBtn} onPress={handleSharePdf} disabled={sharingPdf}>
+        <Ionicons name="document-text" size={20} color={COLORS.white} />
+        <Text style={styles.waBtnText}>
+          {sharingPdf
+            ? 'Preparing ANMOL MOBILE Order PDF...'
+            : `Share ANMOL MOBILE Order History PDF to WhatsApp`}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.waSecondaryBtn} onPress={openAdminWhatsapp}>
+        <Ionicons name="logo-whatsapp" size={19} color="#16A34A" />
+        <Text style={styles.waSecondaryText}>
+          Open Admin WhatsApp ({adminWaLabel}) with PDF Link
+        </Text>
       </TouchableOpacity>
 
       <TouchableOpacity
@@ -270,6 +303,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   waBtnText: { color: COLORS.white, fontWeight: '800', fontSize: 13.5, flexShrink: 1 },
+  waSecondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#F0FDF4',
+    borderWidth: 1.5,
+    borderColor: '#16A34A',
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+  },
+  waSecondaryText: { color: '#15803D', fontWeight: '800', fontSize: 13, flexShrink: 1 },
   homeBtn: {
     backgroundColor: COLORS.navy,
     borderRadius: 12,
