@@ -13,7 +13,11 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { RazorpayWebView } from '../components/RazorpayWebView';
 import { apiRequest } from '../api/client';
-import { openAdminWhatsappDirect, shareOrderHistoryPdf } from '../utils/whatsapp';
+import {
+  openAdminWhatsappDirect,
+  shareOrderHistoryPdf,
+  WhatsappNotificationPayload,
+} from '../utils/whatsapp';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { Address, CreditAccount, Order } from '../types';
@@ -99,14 +103,7 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
       const res = await apiRequest<{
         order: Order;
         razorpay?: { orderId: string; amount: number; currency: string; keyId: string };
-        whatsappNotification?: {
-          adminNumber: string;
-          displayPhone: string;
-          messageText: string;
-          waUrl: string;
-          appDeepLink?: string;
-          dispatchedViaApi: boolean;
-        };
+        whatsappNotification?: WhatsappNotificationPayload;
       }>('/api/orders', {
         method: 'POST',
         body: JSON.stringify({
@@ -156,14 +153,7 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
       if (payload.type === 'SUCCESS') {
         const verified = await apiRequest<{
           order: Order;
-          whatsappNotification?: {
-            adminNumber: string;
-            displayPhone: string;
-            messageText: string;
-            waUrl: string;
-            appDeepLink?: string;
-            dispatchedViaApi: boolean;
-          };
+          whatsappNotification?: WhatsappNotificationPayload;
         }>('/api/orders/verify-razorpay', {
           method: 'POST',
           body: JSON.stringify({
