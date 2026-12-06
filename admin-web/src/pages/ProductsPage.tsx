@@ -535,7 +535,7 @@ export function ProductsPage() {
                 <input
                   type="file"
                   multiple
-                  accept="image/jpeg,image/png,image/webp"
+                  accept="image/*"
                   className="input"
                   onChange={(e) => setImageFiles(e.target.files)}
                 />
