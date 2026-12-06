@@ -11,6 +11,7 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
+  Linking,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { apiRequest } from '../api/client';
@@ -206,6 +207,33 @@ export function OrdersScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                <TouchableOpacity
+                  style={{
+                    backgroundColor: '#16A34A',
+                    borderRadius: 10,
+                    paddingVertical: 12,
+                    alignItems: 'center',
+                    marginTop: 10,
+                  }}
+                  onPress={() => {
+                    const text = [
+                      '*ANMOL MOBILE - ORDER RECORD*',
+                      `Order: #${selected.orderNumber} (${selected.orderStatus})`,
+                      `Retailer: ${typeof selected.retailer === 'object' ? `${selected.retailer.shopName} (${selected.retailer.mobile})` : selected.deliveryAddress.recipientName}`,
+                      `Payment: ${selected.paymentMethod} (${selected.paymentStatus})`,
+                      ...selected.items.map(
+                        (it, idx) => `${idx + 1}. ${it.name} (${it.sku}) x ${it.quantity} = Rs.${it.lineTotal}`
+                      ),
+                      `Grand Total: Rs.${selected.totalAmount.toLocaleString('en-IN')}`,
+                    ].join('\n');
+                    Linking.openURL(`https://wa.me/918487864567?text=${encodeURIComponent(text)}`).catch(() => undefined);
+                  }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
+                    Send Order to Admin WhatsApp (8487864567)
+                  </Text>
+                </TouchableOpacity>
 
                 <TouchableOpacity
                   style={styles.closeBtn}

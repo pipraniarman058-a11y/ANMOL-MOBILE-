@@ -90,7 +90,7 @@ export function ProfileScreen({ navigation }: { navigation: any }) {
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
             <TouchableOpacity
               style={styles.supportBtn}
-              onPress={() => Linking.openURL(`tel:${support?.phone || '+919876543210'}`)}
+              onPress={() => Linking.openURL(`tel:${support?.phone || '+918487864567'}`)}
             >
               <Ionicons name="call" size={16} color={COLORS.white} />
               <Text style={styles.supportBtnText}>Call Desk</Text>
@@ -100,7 +100,7 @@ export function ProfileScreen({ navigation }: { navigation: any }) {
               style={[styles.supportBtn, { backgroundColor: COLORS.success }]}
               onPress={() =>
                 Linking.openURL(
-                  `https://wa.me/${(support?.whatsapp || '919876543210').replace(/\D/g, '')}`
+                  `https://wa.me/${(support?.whatsapp || '918487864567').replace(/\D/g, '')}`
                 )
               }
             >

@@ -22,18 +22,18 @@ export function MoreScreen({ navigation }: { navigation: any }) {
   function handleSupport() {
     Alert.alert(
       'ANMOL MOBILE Support Desk',
-      `${support?.hours || 'Mon–Sat, 10 AM – 8 PM IST'}\nPhone: ${support?.phone || '+91-9876543210'}`,
+      `${support?.hours || 'Mon–Sat, 10 AM – 8 PM IST'}\nPhone: ${support?.phone || '+91-8487864567'}`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Call Support',
-          onPress: () => Linking.openURL(`tel:${support?.phone || '+919876543210'}`),
+          onPress: () => Linking.openURL(`tel:${support?.phone || '+918487864567'}`),
         },
         {
           text: 'WhatsApp',
           onPress: () =>
             Linking.openURL(
-              `https://wa.me/${(support?.whatsapp || '919876543210').replace(/\D/g, '')}`
+              `https://wa.me/${(support?.whatsapp || '918487864567').replace(/\D/g, '')}`
             ),
         },
       ]

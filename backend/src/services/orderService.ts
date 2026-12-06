@@ -11,6 +11,11 @@ import { getRazorpayClient, verifyRazorpayPaymentSignature } from '../config/raz
 import { isRazorpayConfigured, env } from '../config/env';
 import { emitProductUpdated } from '../config/socket';
 import { logAudit } from '../utils/audit';
+import {
+  buildOrderWhatsappNotification,
+  notifyAdminOrderOnWhatsapp,
+  WhatsappOrderNotification,
+} from '../utils/whatsapp';
 
 export interface OrderPricingSummary {
   items: IOrderItem[];
@@ -159,6 +164,7 @@ export async function createRetailerOrder(params: {
 }): Promise<{
   order: IOrder;
   razorpay?: { orderId: string; amount: number; currency: string; keyId: string };
+  whatsappNotification: WhatsappOrderNotification;
 }> {
   const address = await Address.findOne({
     _id: params.addressId,
@@ -283,7 +289,12 @@ export async function createRetailerOrder(params: {
       },
     });
 
-    return { order, razorpay: razorpayData };
+    const whatsappNotification =
+      params.paymentMethod === 'RAZORPAY'
+        ? await buildOrderWhatsappNotification(order, params.retailerId)
+        : await notifyAdminOrderOnWhatsapp(order, params.retailerId);
+
+    return { order, razorpay: razorpayData, whatsappNotification };
   } catch (err) {
     // Compensating rollback for stock (and credit if Udhaar had succeeded)
     await restoreStock(summary.items);
@@ -305,7 +316,11 @@ export async function verifyAndConfirmRazorpayOrderPayment(params: {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   razorpaySignature: string;
-}): Promise<{ order: IOrder; payment: InstanceType<typeof Payment> }> {
+}): Promise<{
+  order: IOrder;
+  payment: InstanceType<typeof Payment>;
+  whatsappNotification?: WhatsappOrderNotification;
+}> {
   const order = await Order.findOne({ _id: params.orderId, retailer: params.retailerId });
   if (!order) {
     throw new AppError('Order not found', 404, 'ORDER_NOT_FOUND');
@@ -396,7 +411,9 @@ export async function verifyAndConfirmRazorpayOrderPayment(params: {
     },
   });
 
-  return { order, payment };
+  const whatsappNotification = await notifyAdminOrderOnWhatsapp(order, params.retailerId);
+
+  return { order, payment, whatsappNotification };
 }
 
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {

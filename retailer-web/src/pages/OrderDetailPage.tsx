@@ -1,19 +1,35 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { ArrowLeft, MessageCircle } from 'lucide-react';
 import { apiRequest, resolveImageUrl } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Order } from '../types';
 import { formatCurrency } from '../utils/categoryVisuals';
 
+interface WhatsappPayload {
+  adminNumber: string;
+  displayPhone: string;
+  messageText: string;
+  waUrl: string;
+  dispatchedViaApi: boolean;
+}
+
 export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const { support, retailer } = useAuth();
+  const navState = (location.state as { justPlaced?: boolean; whatsappUrl?: string } | null) || null;
   const [order, setOrder] = useState<Order | null>(null);
+  const [waInfo, setWaInfo] = useState<WhatsappPayload | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!id) return;
-    apiRequest<{ order: Order }>(`/api/orders/${id}`)
-      .then((res) => setOrder(res.order))
+    apiRequest<{ order: Order; whatsappNotification?: WhatsappPayload }>(`/api/orders/${id}`)
+      .then((res) => {
+        setOrder(res.order);
+        if (res.whatsappNotification) setWaInfo(res.whatsappNotification);
+      })
       .catch(() => setOrder(null))
       .finally(() => setLoading(false));
   }, [id]);
@@ -34,11 +50,56 @@ export function OrderDetailPage() {
     );
   }
 
+  const adminWaDigits = (support?.whatsapp || '918487864567').replace(/\D/g, '');
+  const adminWaLabel = waInfo?.displayPhone || support?.whatsapp || '+91-8487864567';
+  const fallbackWaText = [
+    '*ANMOL MOBILE - WHOLESALE ORDER*',
+    `Order No: #${order.orderNumber}`,
+    `Status: ${order.orderStatus} | Payment: ${order.paymentMethod} (${order.paymentStatus})`,
+    `Retailer: ${retailer?.shopName || order.deliveryAddress.recipientName} (${retailer?.mobile || order.deliveryAddress.phone})`,
+    `Items (${order.items.length}):`,
+    ...order.items.map(
+      (it, idx) => `${idx + 1}. ${it.name} (${it.sku}) - ${it.quantity} x Rs.${it.unitPrice} = Rs.${it.lineSubtotal}`
+    ),
+    `Grand Total: Rs.${order.totalAmount.toLocaleString('en-IN')}`,
+  ].join('\n');
+  const resolvedWaUrl =
+    waInfo?.waUrl ||
+    navState?.whatsappUrl ||
+    `https://wa.me/${adminWaDigits}?text=${encodeURIComponent(fallbackWaText)}`;
+
   return (
     <div style={{ display: 'grid', gap: 18 }}>
-      <Link to="/orders" className="btn btn-outline" style={{ justifySelf: 'start', padding: '8px 14px' }}>
-        <ArrowLeft size={16} /> Back to Orders
-      </Link>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <Link to="/orders" className="btn btn-outline" style={{ padding: '8px 14px' }}>
+          <ArrowLeft size={16} /> Back to Orders
+        </Link>
+        <a
+          href={resolvedWaUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="btn"
+          style={{ background: '#16a34a', color: '#fff', padding: '10px 16px' }}
+        >
+          <MessageCircle size={16} /> Send Order &amp; History to Admin WhatsApp ({adminWaLabel})
+        </a>
+      </div>
+
+      {navState?.justPlaced && (
+        <div
+          className="card"
+          style={{
+            padding: 16,
+            background: '#f0fdf4',
+            borderColor: '#86efac',
+            color: '#166534',
+            fontSize: 13.5,
+            fontWeight: 700,
+          }}
+        >
+          Order #{order.orderNumber} placed! Tap the green button above to send this order &amp; order history directly to Admin WhatsApp ({adminWaLabel}).
+        </div>
+      )}
 
       <div className="card" style={{ padding: 20, display: 'grid', gap: 12 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 12 }}>

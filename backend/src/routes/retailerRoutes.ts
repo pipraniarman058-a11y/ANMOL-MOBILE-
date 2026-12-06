@@ -13,6 +13,7 @@ import { CreditTransaction } from '../models/CreditTransaction';
 import { Payment } from '../models/Payment';
 import { ensureCreditAccount } from '../services/creditService';
 import { AppError } from '../utils/errors';
+import { formatDisplayWhatsappPhone } from '../utils/whatsapp';
 
 const router = Router();
 
@@ -54,8 +55,8 @@ router.get('/me', async (req: AuthenticatedRequest, res: Response, next: NextFun
         retailer,
         support: {
           businessName: 'ANMOL MOBILE Wholesale Desk',
-          phone: '+91-9876543210',
-          whatsapp: '+91-9876543210',
+          phone: formatDisplayWhatsappPhone(),
+          whatsapp: formatDisplayWhatsappPhone(),
           email: 'support@anmolmobile.in',
           hours: 'Mon–Sat, 10:00 AM – 8:00 PM IST',
         },

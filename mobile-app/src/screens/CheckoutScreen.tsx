@@ -9,6 +9,7 @@ import {
   Modal,
   Alert,
   ActivityIndicator,
+  Linking,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { RazorpayWebView } from '../components/RazorpayWebView';
@@ -98,6 +99,13 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
       const res = await apiRequest<{
         order: Order;
         razorpay?: { orderId: string; amount: number; currency: string; keyId: string };
+        whatsappNotification?: {
+          adminNumber: string;
+          displayPhone: string;
+          messageText: string;
+          waUrl: string;
+          dispatchedViaApi: boolean;
+        };
       }>('/api/orders', {
         method: 'POST',
         body: JSON.stringify({
@@ -114,9 +122,15 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
         return;
       }
 
+      if (res.whatsappNotification?.waUrl && !res.whatsappNotification.dispatchedViaApi) {
+        Linking.openURL(res.whatsappNotification.waUrl).catch(() => undefined);
+      }
+
       navigation.replace('OrderDetail', {
         orderId: res.order._id,
         justPlaced: true,
+        whatsappUrl: res.whatsappNotification?.waUrl,
+        whatsappDisplayPhone: res.whatsappNotification?.displayPhone,
       });
     } catch (err) {
       Alert.alert('Order Failed', err instanceof Error ? err.message : 'Unable to place order');
@@ -130,7 +144,16 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
     try {
       const payload = JSON.parse(eventData);
       if (payload.type === 'SUCCESS') {
-        const verified = await apiRequest<{ order: Order }>('/api/orders/verify-razorpay', {
+        const verified = await apiRequest<{
+          order: Order;
+          whatsappNotification?: {
+            adminNumber: string;
+            displayPhone: string;
+            messageText: string;
+            waUrl: string;
+            dispatchedViaApi: boolean;
+          };
+        }>('/api/orders/verify-razorpay', {
           method: 'POST',
           body: JSON.stringify({
             orderId: rzpSession.order._id,
@@ -140,9 +163,14 @@ export function CheckoutScreen({ navigation }: { navigation: any }) {
           }),
         });
         setRzpSession(null);
+        if (verified.whatsappNotification?.waUrl && !verified.whatsappNotification.dispatchedViaApi) {
+          Linking.openURL(verified.whatsappNotification.waUrl).catch(() => undefined);
+        }
         navigation.replace('OrderDetail', {
           orderId: verified.order._id,
           justPlaced: true,
+          whatsappUrl: verified.whatsappNotification?.waUrl,
+          whatsappDisplayPhone: verified.whatsappNotification?.displayPhone,
         });
       } else if (payload.type === 'DISMISSED' || payload.type === 'FAILED') {
         const orderId = rzpSession.order._id;

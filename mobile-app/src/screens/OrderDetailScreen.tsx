@@ -7,22 +7,44 @@ import {
   ActivityIndicator,
   TouchableOpacity,
   RefreshControl,
+  Linking,
+  Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
 
+interface WhatsappPayload {
+  adminNumber: string;
+  displayPhone: string;
+  messageText: string;
+  waUrl: string;
+}
+
 export function OrderDetailScreen({ route, navigation }: { route: any; navigation: any }) {
-  const { orderId, justPlaced } = route.params as { orderId: string; justPlaced?: boolean };
+  const { support, retailer } = useAuth();
+  const { orderId, justPlaced, whatsappUrl, whatsappDisplayPhone } = route.params as {
+    orderId: string;
+    justPlaced?: boolean;
+    whatsappUrl?: string;
+    whatsappDisplayPhone?: string;
+  };
   const [order, setOrder] = useState<Order | null>(null);
+  const [waInfo, setWaInfo] = useState<WhatsappPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadOrder = useCallback(async () => {
     try {
-      const res = await apiRequest<{ order: Order }>(`/api/orders/${orderId}`);
+      const res = await apiRequest<{ order: Order; whatsappNotification?: WhatsappPayload }>(
+        `/api/orders/${orderId}`
+      );
       setOrder(res.order);
+      if (res.whatsappNotification) {
+        setWaInfo(res.whatsappNotification);
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -50,6 +72,30 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
   }
 
   const displayTotal = order.totalAmount;
+  const adminWaDigits = (support?.whatsapp || '918487864567').replace(/\D/g, '');
+  const adminWaLabel = waInfo?.displayPhone || whatsappDisplayPhone || support?.whatsapp || '+91-8487864567';
+  const fallbackMessage = [
+    '*ANMOL MOBILE - WHOLESALE ORDER*',
+    `Order No: #${order.orderNumber}`,
+    `Status: ${order.orderStatus} | Payment: ${order.paymentMethod} (${order.paymentStatus})`,
+    `Retailer: ${retailer?.shopName || order.deliveryAddress.recipientName} (${retailer?.mobile || order.deliveryAddress.phone})`,
+    `Address: ${order.deliveryAddress.line1}, ${order.deliveryAddress.city}, ${order.deliveryAddress.state} - ${order.deliveryAddress.pincode}`,
+    `Items (${order.items.length}):`,
+    ...order.items.map(
+      (it, idx) => `${idx + 1}. ${it.name} (${it.sku}) - ${it.quantity} x Rs.${it.unitPrice} = Rs.${it.lineSubtotal}`
+    ),
+    `Grand Total: Rs.${order.totalAmount.toLocaleString('en-IN')}`,
+  ].join('\n');
+  const resolvedWaUrl =
+    waInfo?.waUrl ||
+    whatsappUrl ||
+    `https://wa.me/${adminWaDigits}?text=${encodeURIComponent(fallbackMessage)}`;
+
+  function openAdminWhatsapp() {
+    Linking.openURL(resolvedWaUrl).catch(() =>
+      Alert.alert('WhatsApp Unavailable', `Please open WhatsApp and send order to ${adminWaLabel}.`)
+    );
+  }
 
   return (
     <ScrollView
@@ -148,6 +194,11 @@ export function OrderDetailScreen({ route, navigation }: { route: any; navigatio
         </Text>
       </View>
 
+      <TouchableOpacity style={styles.waBtn} onPress={openAdminWhatsapp}>
+        <Ionicons name="logo-whatsapp" size={20} color={COLORS.white} />
+        <Text style={styles.waBtnText}>Send Order &amp; History on Admin WhatsApp ({adminWaLabel})</Text>
+      </TouchableOpacity>
+
       <TouchableOpacity
         style={styles.homeBtn}
         onPress={() => navigation.navigate('MainTabs', { screen: 'Home' })}
@@ -213,6 +264,17 @@ const styles = StyleSheet.create({
   totalsBox: { marginTop: 12, gap: 6 },
   totalLabel: { fontSize: 13, color: COLORS.textMuted },
   totalVal: { fontSize: 13, fontWeight: '700', color: COLORS.text },
+  waBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#16A34A',
+    borderRadius: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
+  },
+  waBtnText: { color: COLORS.white, fontWeight: '800', fontSize: 13.5, flexShrink: 1 },
   homeBtn: {
     backgroundColor: COLORS.navy,
     borderRadius: 12,

@@ -188,14 +188,14 @@ export function MorePage() {
 
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <a
-              href={`tel:${support?.phone || '+919876543210'}`}
+              href={`tel:${support?.phone || '+918487864567'}`}
               className="btn btn-outline"
               style={{ fontSize: 13 }}
             >
-              <PhoneCall size={15} /> {support?.phone || '+91-9876543210'}
+              <PhoneCall size={15} /> {support?.phone || '+91-8487864567'}
             </a>
             <a
-              href={`https://wa.me/${(support?.whatsapp || '919876543210').replace(/\D/g, '')}`}
+              href={`https://wa.me/${(support?.whatsapp || '918487864567').replace(/\D/g, '')}`}
               target="_blank"
               rel="noreferrer"
               className="btn btn-outline"

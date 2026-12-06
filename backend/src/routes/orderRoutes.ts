@@ -12,6 +12,7 @@ import {
   verifyAndConfirmRazorpayOrderPayment,
 } from '../services/orderService';
 import { AppError } from '../utils/errors';
+import { buildOrderWhatsappNotification } from '../utils/whatsapp';
 
 const router = Router();
 router.use(authenticate, requireApprovedRetailer);
@@ -96,7 +97,11 @@ router.get('/:id', async (req: AuthenticatedRequest, res: Response, next: NextFu
     if (!order) {
       throw new AppError('Order not found', 404, 'ORDER_NOT_FOUND');
     }
-    res.json({ success: true, data: { order } });
+    const whatsappNotification = await buildOrderWhatsappNotification(
+      order,
+      req.retailer!._id.toString()
+    );
+    res.json({ success: true, data: { order, whatsappNotification } });
   } catch (err) {
     next(err);
   }

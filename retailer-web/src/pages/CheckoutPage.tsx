@@ -82,6 +82,13 @@ export function CheckoutPage() {
       const res = await apiRequest<{
         order: Order;
         razorpay?: { orderId: string; amount: number; currency: string; keyId: string };
+        whatsappNotification?: {
+          adminNumber: string;
+          displayPhone: string;
+          messageText: string;
+          waUrl: string;
+          dispatchedViaApi: boolean;
+        };
       }>('/api/orders', {
         method: 'POST',
         body: JSON.stringify({
@@ -114,7 +121,10 @@ export function CheckoutPage() {
           theme: { color: '#FF5722' },
           handler: async (response) => {
             try {
-              await apiRequest('/api/orders/verify-razorpay', {
+              const verified = await apiRequest<{
+                order: Order;
+                whatsappNotification?: { waUrl: string; dispatchedViaApi: boolean };
+              }>('/api/orders/verify-razorpay', {
                 method: 'POST',
                 body: JSON.stringify({
                   orderId: res.order._id,
@@ -123,6 +133,9 @@ export function CheckoutPage() {
                   razorpaySignature: response.razorpay_signature,
                 }),
               });
+              if (verified.whatsappNotification?.waUrl && !verified.whatsappNotification.dispatchedViaApi) {
+                window.open(verified.whatsappNotification.waUrl, '_blank', 'noopener,noreferrer');
+              }
               await refreshCart();
               showToast('Payment verified & order confirmed!');
               navigate(`/orders/${res.order._id}`, { replace: true });
@@ -145,9 +158,15 @@ export function CheckoutPage() {
         return;
       }
 
+      if (res.whatsappNotification?.waUrl && !res.whatsappNotification.dispatchedViaApi) {
+        window.open(res.whatsappNotification.waUrl, '_blank', 'noopener,noreferrer');
+      }
       await refreshCart();
       showToast(`Order ${res.order.orderNumber} placed!`);
-      navigate(`/orders/${res.order._id}`, { replace: true });
+      navigate(`/orders/${res.order._id}`, {
+        replace: true,
+        state: { justPlaced: true, whatsappUrl: res.whatsappNotification?.waUrl },
+      });
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to place order', 'error');
     } finally {
