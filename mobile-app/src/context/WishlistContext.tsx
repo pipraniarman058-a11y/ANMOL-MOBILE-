@@ -66,7 +66,9 @@ export function WishlistProvider({ children }: { children: React.ReactNode }) {
     return subscribeProducts((event) => {
       setItems((prev) => {
         let next = prev;
-        if (event.type === 'deleted') {
+        if (event.type === 'cleared') {
+          next = [];
+        } else if (event.type === 'deleted') {
           next = prev.filter((p) => p._id !== event.productId);
         } else if (event.type === 'updated') {
           if (event.product.isActive === false) {

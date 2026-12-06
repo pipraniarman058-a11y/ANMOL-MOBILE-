@@ -6,6 +6,9 @@ export function applyProductSyncToList(
   event: ProductSyncEvent,
   options?: { prependIfNew?: boolean; onlyFeatured?: boolean }
 ): Product[] {
+  if (event.type === 'cleared') {
+    return [];
+  }
   if (event.type === 'deleted') {
     return list.filter((p) => p._id !== event.productId);
   }

@@ -8,6 +8,7 @@ export type SyncEvent =
   | { type: 'product:created'; product: Product }
   | { type: 'product:updated'; product: Product }
   | { type: 'product:deleted'; productId: string }
+  | { type: 'products:cleared' }
   | { type: 'category:updated'; category: Category }
   | { type: 'scheme:updated' };
 
@@ -66,6 +67,9 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
     });
     socket.on('product:deleted', ({ productId }: { productId: string }) => {
       listenersRef.current.forEach((fn) => fn({ type: 'product:deleted', productId }));
+    });
+    socket.on('products:cleared', () => {
+      listenersRef.current.forEach((fn) => fn({ type: 'products:cleared' }));
     });
     socket.on('category:updated', ({ category }: { category: Category }) => {
       listenersRef.current.forEach((fn) => fn({ type: 'category:updated', category }));

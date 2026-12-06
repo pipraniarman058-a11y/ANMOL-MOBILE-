@@ -251,59 +251,80 @@ export function HomePage() {
         </Link>
       </section>
 
+      {trending.length === 0 &&
+        newArrivals.length === 0 &&
+        bestSelling.length === 0 &&
+        specialDeals.length === 0 &&
+        recentlyAdded.length === 0 && (
+          <section className="card" style={{ padding: 28, textAlign: 'center' }}>
+            <h2 style={{ fontSize: 18, fontWeight: 800, color: '#0b1f3a', marginBottom: 6 }}>
+              No Products Added Yet
+            </h2>
+            <p style={{ color: '#64748b', fontSize: 14 }}>
+              New wholesale products added by ANMOL MOBILE Admin will appear here live.
+            </p>
+          </section>
+        )}
+
       {/* Trending Products */}
-      <section>
-        <div className="section-header">
-          <h2 className="section-title">
-            <span className="section-accent-bar" />
-            <span>Trending Products</span>
-          </h2>
-          <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
-            View All &gt;
-          </Link>
-        </div>
-        <div className="product-grid">
-          {trending.map((product) => (
-            <ProductCard key={product._id} product={product} badgeText="TRENDING" />
-          ))}
-        </div>
-      </section>
+      {trending.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">
+              <span className="section-accent-bar" />
+              <span>Trending Products</span>
+            </h2>
+            <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
+              View All &gt;
+            </Link>
+          </div>
+          <div className="product-grid">
+            {trending.map((product) => (
+              <ProductCard key={product._id} product={product} badgeText="TRENDING" />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* New Arrivals */}
-      <section>
-        <div className="section-header">
-          <h2 className="section-title">
-            <span className="section-accent-bar" />
-            <span>New Arrivals</span>
-          </h2>
-          <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
-            Explore All &gt;
-          </Link>
-        </div>
-        <div className="product-grid">
-          {newArrivals.map((product) => (
-            <ProductCard key={product._id} product={product} badgeText="NEW" />
-          ))}
-        </div>
-      </section>
+      {newArrivals.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">
+              <span className="section-accent-bar" />
+              <span>New Arrivals</span>
+            </h2>
+            <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
+              Explore All &gt;
+            </Link>
+          </div>
+          <div className="product-grid">
+            {newArrivals.map((product) => (
+              <ProductCard key={product._id} product={product} badgeText="NEW" />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Best-Selling Products */}
-      <section>
-        <div className="section-header">
-          <h2 className="section-title">
-            <span className="section-accent-bar" />
-            <span>Best-Selling Products</span>
-          </h2>
-          <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
-            See All &gt;
-          </Link>
-        </div>
-        <div className="product-grid">
-          {bestSelling.map((product) => (
-            <ProductCard key={product._id} product={product} />
-          ))}
-        </div>
-      </section>
+      {bestSelling.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">
+              <span className="section-accent-bar" />
+              <span>Best-Selling Products</span>
+            </h2>
+            <Link to="/products?sort=popular" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
+              See All &gt;
+            </Link>
+          </div>
+          <div className="product-grid">
+            {bestSelling.map((product) => (
+              <ProductCard key={product._id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Special Wholesale Deals */}
       {specialDeals.length > 0 && (
@@ -326,22 +347,24 @@ export function HomePage() {
       )}
 
       {/* Recently Added */}
-      <section>
-        <div className="section-header">
-          <h2 className="section-title">
-            <span className="section-accent-bar" />
-            <span>Recently Added</span>
-          </h2>
-          <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
-            Browse Catalog &gt;
-          </Link>
-        </div>
-        <div className="product-grid">
-          {recentlyAdded.map((product) => (
-            <ProductCard key={product._id} product={product} />
-          ))}
-        </div>
-      </section>
+      {recentlyAdded.length > 0 && (
+        <section>
+          <div className="section-header">
+            <h2 className="section-title">
+              <span className="section-accent-bar" />
+              <span>Recently Added</span>
+            </h2>
+            <Link to="/products?sort=newest" style={{ fontSize: 13, fontWeight: 700, color: '#ff5722' }}>
+              Browse Catalog &gt;
+            </Link>
+          </div>
+          <div className="product-grid">
+            {recentlyAdded.map((product) => (
+              <ProductCard key={product._id} product={product} />
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import { emitCategoryUpdated, emitSchemeUpdated } from '../config/socket';
 import { Scheme } from '../models/Scheme';
 import {
   createProductService,
+  deleteAllProductsService,
   deleteProductImageService,
   deleteProductService,
   productInputSchema,
@@ -485,6 +486,25 @@ const handleAdminProductUpdate = async (
 
 router.patch('/products/:id', validateBody(productInputSchema.partial()), handleAdminProductUpdate);
 router.put('/products/:id', validateBody(productInputSchema.partial()), handleAdminProductUpdate);
+
+router.delete('/products', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  try {
+    const confirmParam = typeof req.query.confirm === 'string' ? req.query.confirm : '';
+    const confirmBody = typeof req.body?.confirm === 'string' ? req.body.confirm : '';
+    if (confirmParam !== 'ALL' && confirmBody !== 'DELETE_ALL') {
+      throw new AppError(
+        'Confirmation required to delete all products',
+        400,
+        'CONFIRMATION_REQUIRED'
+      );
+    }
+
+    const deletedCount = await deleteAllProductsService(req.admin!._id.toString());
+    res.json({ success: true, data: { deletedCount }, message: 'All products removed' });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.delete('/products/:id', async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {

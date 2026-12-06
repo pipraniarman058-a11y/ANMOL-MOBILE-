@@ -7,7 +7,8 @@ import { Product } from '../types';
 export type ProductSyncEvent =
   | { type: 'created'; product: Product }
   | { type: 'updated'; product: Product }
-  | { type: 'deleted'; productId: string };
+  | { type: 'deleted'; productId: string }
+  | { type: 'cleared' };
 
 type Listener = (event: ProductSyncEvent) => void;
 
@@ -66,6 +67,9 @@ export function SocketProvider({ children }: { children: React.ReactNode }) {
       });
       socket.on('product:deleted', ({ productId }: { productId: string }) => {
         listenersRef.current.forEach((fn) => fn({ type: 'deleted', productId }));
+      });
+      socket.on('products:cleared', () => {
+        listenersRef.current.forEach((fn) => fn({ type: 'cleared' }));
       });
 
       socketRef.current = socket;

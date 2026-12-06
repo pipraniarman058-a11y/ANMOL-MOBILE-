@@ -88,6 +88,11 @@ export function emitProductDeleted(productId: string): void {
   io.to('approved-retailers').to('admins').emit('product:deleted', { productId });
 }
 
+export function emitProductsCleared(): void {
+  if (!io) return;
+  io.to('approved-retailers').to('admins').emit('products:cleared');
+}
+
 export function emitCategoryUpdated(category: unknown): void {
   if (!io) return;
   io.to('approved-retailers').to('admins').emit('category:updated', { category });

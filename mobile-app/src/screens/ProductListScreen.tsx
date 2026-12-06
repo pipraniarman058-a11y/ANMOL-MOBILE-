@@ -133,6 +133,9 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
   useEffect(() => {
     return subscribeProducts((event) => {
       setProducts((prev) => {
+        if (event.type === 'cleared') {
+          return [];
+        }
         if (event.type === 'deleted') {
           return prev.filter((p) => p._id !== event.productId);
         }

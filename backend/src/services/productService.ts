@@ -1,10 +1,12 @@
 import { z } from 'zod';
+import { Cart } from '../models/Cart';
 import { Category } from '../models/Category';
 import { Product } from '../models/Product';
 import { deleteUploadedImage, uploadProductImage } from '../config/cloudinary';
 import {
   emitProductCreated,
   emitProductDeleted,
+  emitProductsCleared,
   emitProductUpdated,
 } from '../config/socket';
 import { slugify } from '../utils/jwt';
@@ -98,6 +100,7 @@ export async function deleteProductService(productId: string, adminId: string) {
     await deleteUploadedImage(img.publicId);
   }
   await product.deleteOne();
+  await Cart.updateMany({}, { $pull: { items: { product: product._id } } });
 
   await logAudit({
     actorRole: 'ADMIN',
@@ -109,6 +112,29 @@ export async function deleteProductService(productId: string, adminId: string) {
   });
 
   emitProductDeleted(productId);
+}
+
+export async function deleteAllProductsService(adminId: string): Promise<number> {
+  const products = await Product.find({}, { _id: 1, images: 1 }).lean();
+  const publicIds = products.flatMap((p) => (p.images || []).map((img) => img.publicId).filter(Boolean));
+  if (publicIds.length > 0) {
+    await Promise.allSettled(publicIds.map((publicId) => deleteUploadedImage(publicId)));
+  }
+
+  const result = await Product.deleteMany({});
+  await Cart.updateMany({}, { $set: { items: [] } });
+
+  await logAudit({
+    actorRole: 'ADMIN',
+    actorId: adminId,
+    action: 'DELETE_ALL_PRODUCTS',
+    targetModel: 'Product',
+    targetId: 'ALL',
+    metadata: { deletedCount: result.deletedCount },
+  });
+
+  emitProductsCleared();
+  return result.deletedCount || 0;
 }
 
 export async function uploadProductImagesService(

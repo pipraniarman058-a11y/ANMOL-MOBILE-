@@ -398,82 +398,129 @@ export function HomeScreen({ navigation }: { navigation: any }) {
             </TouchableOpacity>
           </View>
 
+          {trending.length === 0 &&
+            newArrivals.length === 0 &&
+            bestSelling.length === 0 &&
+            specialDeals.length === 0 &&
+            recentlyAdded.length === 0 && (
+              <View
+                style={{
+                  marginHorizontal: 14,
+                  marginTop: 18,
+                  padding: 24,
+                  backgroundColor: COLORS.white,
+                  borderRadius: 16,
+                  alignItems: 'center',
+                  borderWidth: 1,
+                  borderColor: COLORS.border,
+                }}
+              >
+                <Ionicons name="cube-outline" size={38} color={COLORS.navy} />
+                <Text style={{ fontSize: 16, fontWeight: '800', color: COLORS.navy, marginTop: 10 }}>
+                  No Products Added Yet
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    color: COLORS.textMuted,
+                    textAlign: 'center',
+                    marginTop: 6,
+                    lineHeight: 19,
+                  }}
+                >
+                  Wholesale inventory added by ANMOL MOBILE Admin will appear here live.
+                </Text>
+              </View>
+            )}
+
           {/* Trending Products */}
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleWrap}>
-              <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>Trending Products</Text>
-            </View>
-            <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
-              <Text style={styles.seeAll}>View All →</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 14 }}
-          >
-            {trending.map((p) => (
-              <ProductCard
-                key={p._id}
-                product={p}
-                compact
-                badgeText="TRENDING"
-                onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
-                onQuickAdd={() => quickAdd(p)}
-              />
-            ))}
-          </ScrollView>
+          {trending.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleWrap}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.sectionTitle}>Trending Products</Text>
+                </View>
+                <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
+                  <Text style={styles.seeAll}>View All →</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 14 }}
+              >
+                {trending.map((p) => (
+                  <ProductCard
+                    key={p._id}
+                    product={p}
+                    compact
+                    badgeText="TRENDING"
+                    onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                    onQuickAdd={() => quickAdd(p)}
+                  />
+                ))}
+              </ScrollView>
+            </>
+          )}
 
           {/* New Arrivals */}
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleWrap}>
-              <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>New Arrivals</Text>
-            </View>
-            <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
-              <Text style={styles.seeAll}>Explore →</Text>
-            </TouchableOpacity>
-          </View>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 14 }}
-          >
-            {newArrivals.map((p) => (
-              <ProductCard
-                key={p._id}
-                product={p}
-                compact
-                badgeText="NEW"
-                onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
-                onQuickAdd={() => quickAdd(p)}
-              />
-            ))}
-          </ScrollView>
+          {newArrivals.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleWrap}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.sectionTitle}>New Arrivals</Text>
+                </View>
+                <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
+                  <Text style={styles.seeAll}>Explore →</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ paddingHorizontal: 14 }}
+              >
+                {newArrivals.map((p) => (
+                  <ProductCard
+                    key={p._id}
+                    product={p}
+                    compact
+                    badgeText="NEW"
+                    onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                    onQuickAdd={() => quickAdd(p)}
+                  />
+                ))}
+              </ScrollView>
+            </>
+          )}
 
           {/* Best-Selling Products (2-Column HD Grid) */}
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleWrap}>
-              <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>Best-Selling Products</Text>
-            </View>
-            <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
-              <Text style={styles.seeAll}>See All →</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.gridTwo}>
-            {bestSelling.slice(0, 4).map((p) => (
-              <View key={p._id} style={{ width: '48.5%' }}>
-                <ProductCard
-                  product={p}
-                  badgeText="BESTSELLER"
-                  onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
-                  onQuickAdd={() => quickAdd(p)}
-                />
+          {bestSelling.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleWrap}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.sectionTitle}>Best-Selling Products</Text>
+                </View>
+                <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
+                  <Text style={styles.seeAll}>See All →</Text>
+                </TouchableOpacity>
               </View>
-            ))}
-          </View>
+              <View style={styles.gridTwo}>
+                {bestSelling.slice(0, 4).map((p) => (
+                  <View key={p._id} style={{ width: '48.5%' }}>
+                    <ProductCard
+                      product={p}
+                      badgeText="BESTSELLER"
+                      onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                      onQuickAdd={() => quickAdd(p)}
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
 
           {/* Special Wholesale Deals */}
           {specialDeals.length > 0 && (
@@ -508,26 +555,30 @@ export function HomeScreen({ navigation }: { navigation: any }) {
           )}
 
           {/* Recently Added Products */}
-          <View style={styles.sectionHeader}>
-            <View style={styles.sectionTitleWrap}>
-              <View style={styles.sectionAccentBar} />
-              <Text style={styles.sectionTitle}>Recently Added</Text>
-            </View>
-            <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
-              <Text style={styles.seeAll}>All SKUs →</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.gridTwo}>
-            {recentlyAdded.slice(0, 4).map((p) => (
-              <View key={p._id} style={{ width: '48.5%' }}>
-                <ProductCard
-                  product={p}
-                  onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
-                  onQuickAdd={() => quickAdd(p)}
-                />
+          {recentlyAdded.length > 0 && (
+            <>
+              <View style={styles.sectionHeader}>
+                <View style={styles.sectionTitleWrap}>
+                  <View style={styles.sectionAccentBar} />
+                  <Text style={styles.sectionTitle}>Recently Added</Text>
+                </View>
+                <TouchableOpacity onPress={() => navigation.navigate('ProductList')}>
+                  <Text style={styles.seeAll}>All SKUs →</Text>
+                </TouchableOpacity>
               </View>
-            ))}
-          </View>
+              <View style={styles.gridTwo}>
+                {recentlyAdded.slice(0, 4).map((p) => (
+                  <View key={p._id} style={{ width: '48.5%' }}>
+                    <ProductCard
+                      product={p}
+                      onPress={() => navigation.navigate('ProductDetail', { productId: p._id })}
+                      onQuickAdd={() => quickAdd(p)}
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
         </ScrollView>
       )}
     </View>

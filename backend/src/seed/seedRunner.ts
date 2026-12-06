@@ -10,6 +10,7 @@ export async function seedDatabase(params: {
   adminName: string;
   adminEmail: string;
   adminPassword: string;
+  includeSampleProducts?: boolean;
 }): Promise<{
   categoriesCount: number;
   productsCreated: number;
@@ -48,32 +49,34 @@ export async function seedDatabase(params: {
   }
 
   let productsCreated = 0;
-  for (const item of SAMPLE_PRODUCTS) {
-    const categoryId = categoryMap.get(item.categorySlug);
-    if (!categoryId) continue;
+  if (params.includeSampleProducts) {
+    for (const item of SAMPLE_PRODUCTS) {
+      const categoryId = categoryMap.get(item.categorySlug);
+      if (!categoryId) continue;
 
-    const existing = await Product.findOne({ sku: item.sku });
-    if (!existing) {
-      await Product.create({
-        name: item.name,
-        sku: item.sku,
-        slug: `${slugify(item.name)}-${item.sku.toLowerCase()}`,
-        brand: item.brand,
-        category: categoryId,
-        description: item.description,
-        images: [],
-        wholesalePrice: item.wholesalePrice,
-        mrp: item.mrp,
-        gstPercent: item.gstPercent,
-        stock: item.stock,
-        minOrderQty: item.minOrderQty,
-        unit: item.unit,
-        isFeatured: item.isFeatured,
-        isActive: true,
-        specifications: item.specifications,
-        tags: item.tags,
-      });
-      productsCreated++;
+      const existing = await Product.findOne({ sku: item.sku });
+      if (!existing) {
+        await Product.create({
+          name: item.name,
+          sku: item.sku,
+          slug: `${slugify(item.name)}-${item.sku.toLowerCase()}`,
+          brand: item.brand,
+          category: categoryId,
+          description: item.description,
+          images: [],
+          wholesalePrice: item.wholesalePrice,
+          mrp: item.mrp,
+          gstPercent: item.gstPercent,
+          stock: item.stock,
+          minOrderQty: item.minOrderQty,
+          unit: item.unit,
+          isFeatured: item.isFeatured,
+          isActive: true,
+          specifications: item.specifications,
+          tags: item.tags,
+        });
+        productsCreated++;
+      }
     }
   }
 

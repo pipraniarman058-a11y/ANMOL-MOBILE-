@@ -74,6 +74,9 @@ export function ProductsPage() {
     socket.on('product:deleted', ({ productId }: { productId: string }) => {
       setProducts((prev) => prev.filter((p) => p._id !== productId));
     });
+    socket.on('products:cleared', () => {
+      setProducts([]);
+    });
     return () => {
       socket.disconnect();
     };
@@ -182,6 +185,22 @@ export function ProductsPage() {
     }
   }
 
+  async function deleteAllProducts() {
+    if (
+      !window.confirm(
+        `Remove ALL ${products.length} products from the catalog? Categories will remain untouched.`
+      )
+    ) {
+      return;
+    }
+    try {
+      await apiRequest('/api/admin/products?confirm=ALL', { method: 'DELETE' });
+      setProducts([]);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to clear products');
+    }
+  }
+
   async function createCategory(e: React.FormEvent) {
     e.preventDefault();
     try {
@@ -229,7 +248,17 @@ export function ProductsPage() {
             Manage ANMOL MOBILE categories, wholesale rates, stock levels, and MOQs
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 10 }}>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          {products.length > 0 && (
+            <button
+              className="btn btn-outline"
+              style={{ color: '#dc2626', borderColor: '#fecaca' }}
+              onClick={deleteAllProducts}
+            >
+              <Trash2 size={15} />
+              <span>Remove All Products</span>
+            </button>
+          )}
           <button className="btn btn-outline" onClick={() => setCategoryModalOpen(true)}>
             Manage Categories
           </button>

@@ -101,6 +101,10 @@ export function ProductsScreen() {
       socketInstance.on('product:deleted', ({ productId }: { productId: string }) => {
         setProducts((prev) => prev.filter((p) => p._id !== productId));
       });
+
+      socketInstance.on('products:cleared', () => {
+        setProducts([]);
+      });
     });
 
     return () => {
@@ -297,12 +301,43 @@ export function ProductsScreen() {
     ]);
   }
 
+  function confirmDeleteAll() {
+    Alert.alert(
+      'Remove All Products?',
+      `Permanently remove all ${products.length} products? Categories and retailers will stay intact.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove All',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiRequest('/api/admin/products?confirm=ALL', { method: 'DELETE' });
+              setProducts([]);
+            } catch (err) {
+              Alert.alert('Error', err instanceof Error ? err.message : 'Failed to clear products');
+            }
+          },
+        },
+      ]
+    );
+  }
+
   return (
     <View style={{ flex: 1, backgroundColor: COLORS.bg }}>
       <View style={styles.header}>
         <View style={styles.rowBetween}>
           <Text style={styles.title}>Catalog & Stock</Text>
           <View style={{ flexDirection: 'row', gap: 8 }}>
+            {products.length > 0 && (
+              <TouchableOpacity
+                style={[styles.addBtn, { backgroundColor: '#DC2626' }]}
+                onPress={confirmDeleteAll}
+              >
+                <Ionicons name="trash-outline" size={16} color={COLORS.white} />
+                <Text style={{ color: COLORS.white, fontWeight: '800', fontSize: 12 }}>Clear All</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               style={[styles.addBtn, { backgroundColor: 'rgba(255,255,255,0.16)' }]}
               onPress={() => {

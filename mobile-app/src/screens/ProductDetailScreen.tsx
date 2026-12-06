@@ -44,7 +44,7 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
 
   useEffect(() => {
     return subscribeProducts((event) => {
-      if (event.type === 'deleted' && event.productId === productId) {
+      if (event.type === 'cleared' || (event.type === 'deleted' && event.productId === productId)) {
         Alert.alert('Removed', 'This product is no longer available.');
         navigation.goBack();
       } else if (event.type === 'updated' && event.product._id === productId) {
