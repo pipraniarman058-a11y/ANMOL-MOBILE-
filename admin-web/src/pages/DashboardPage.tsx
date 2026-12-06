@@ -141,11 +141,11 @@ export function DashboardPage() {
                       typeof order.retailer === 'object' ? order.retailer.shopName : 'Retailer';
                     return (
                       <tr key={order._id}>
-                        <td style={{ fontWeight: 700 }}>{order.orderNumber}</td>
-                        <td>{shop}</td>
-                        <td>₹{order.totalAmount.toLocaleString('en-IN')}</td>
-                        <td>{order.paymentMethod}</td>
-                        <td>
+                        <td data-label="Order #" style={{ fontWeight: 700 }}>{order.orderNumber}</td>
+                        <td data-label="Shop">{shop}</td>
+                        <td data-label="Total">₹{order.totalAmount.toLocaleString('en-IN')}</td>
+                        <td data-label="Method">{order.paymentMethod}</td>
+                        <td data-label="Status">
                           <span className="badge badge-info">{order.orderStatus}</span>
                         </td>
                       </tr>
@@ -182,14 +182,14 @@ export function DashboardPage() {
                 <tbody>
                   {data.lowStockProducts.map((p) => (
                     <tr key={p._id}>
-                      <td style={{ fontWeight: 600 }}>{p.name}</td>
-                      <td>{p.sku}</td>
-                      <td>
+                      <td data-label="Product" style={{ fontWeight: 600 }}>{p.name}</td>
+                      <td data-label="SKU">{p.sku}</td>
+                      <td data-label="Stock">
                         <span className={`badge ${p.stock <= 5 ? 'badge-danger' : 'badge-warning'}`}>
                           {p.stock} left
                         </span>
                       </td>
-                      <td>{p.minOrderQty}</td>
+                      <td data-label="MOQ">{p.minOrderQty}</td>
                     </tr>
                   ))}
                 </tbody>

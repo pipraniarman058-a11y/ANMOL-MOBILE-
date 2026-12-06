@@ -81,13 +81,16 @@ export function Layout() {
             >
               {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
-            <span style={{ fontWeight: 700, color: 'var(--navy-900)' }}>
+            <span className="topbar-title-full">
               Single-Seller Wholesale Operations Portal
             </span>
+            <span className="topbar-title-mobile">
+              ANMOL MOBILE
+            </span>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="topbar-admin-info" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--navy-900)' }}>
+              <div className="topbar-admin-name" style={{ fontSize: 13, fontWeight: 700, color: 'var(--navy-900)' }}>
                 {admin?.name}
               </div>
               <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{admin?.email}</div>

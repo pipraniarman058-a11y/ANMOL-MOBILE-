@@ -158,22 +158,22 @@ export function RetailersPage() {
               <tbody>
                 {retailers.map((r) => (
                   <tr key={r._id}>
-                    <td>
+                    <td data-label="Shop & Owner">
                       <div style={{ fontWeight: 700 }}>{r.shopName}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {r.ownerName} • {r.businessType}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Mobile & City">
                       <div>{r.mobile}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {r.city}, {r.state}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Status">
                       <span className={`badge ${statusBadge(r.status)}`}>{r.status}</span>
                     </td>
-                    <td>
+                    <td data-label="Udhaar Credit">
                       {r.creditAccount?.isEnabled ? (
                         <div>
                           <div style={{ fontWeight: 700, color: 'var(--navy-900)' }}>
@@ -187,8 +187,8 @@ export function RetailersPage() {
                         <span className="badge badge-neutral">Disabled</span>
                       )}
                     </td>
-                    <td>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <td data-label="Actions">
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
                         {r.status !== 'APPROVED' && (
                           <button
                             className="btn btn-primary btn-sm"

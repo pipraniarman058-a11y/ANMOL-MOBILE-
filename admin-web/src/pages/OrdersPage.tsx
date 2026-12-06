@@ -124,23 +124,23 @@ export function OrdersPage() {
                   const ret = typeof order.retailer === 'object' ? order.retailer : null;
                   return (
                     <tr key={order._id}>
-                      <td>
+                      <td data-label="Order #">
                         <div style={{ fontWeight: 700 }}>{order.orderNumber}</div>
                         <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
                           {new Date(order.createdAt).toLocaleString()}
                         </div>
                       </td>
-                      <td>
+                      <td data-label="Retailer">
                         <div style={{ fontWeight: 600 }}>{ret?.shopName || 'Retailer'}</div>
                         <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                           {ret?.mobile}
                         </div>
                       </td>
-                      <td>{order.items.length} SKUs</td>
-                      <td style={{ fontWeight: 800 }}>
+                      <td data-label="Items">{order.items.length} SKUs</td>
+                      <td data-label="Total" style={{ fontWeight: 800 }}>
                         ₹{order.totalAmount.toLocaleString('en-IN')}
                       </td>
-                      <td>
+                      <td data-label="Payment">
                         <div>{order.paymentMethod}</div>
                         <span
                           className={`badge ${
@@ -150,10 +150,10 @@ export function OrdersPage() {
                           {order.paymentStatus}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <span className="badge badge-info">{order.orderStatus}</span>
                       </td>
-                      <td>
+                      <td data-label="Manage">
                         <button
                           className="btn btn-outline btn-sm"
                           onClick={() => setSelectedOrder(order)}

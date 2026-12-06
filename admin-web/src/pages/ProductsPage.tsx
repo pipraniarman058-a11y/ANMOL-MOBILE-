@@ -318,7 +318,7 @@ export function ProductsPage() {
                   const catName = typeof p.category === 'object' ? p.category.name : '—';
                   return (
                     <tr key={p._id}>
-                      <td>
+                      <td data-label="Product">
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           {p.images[0]?.url ? (
                             <img
@@ -365,15 +365,15 @@ export function ProductsPage() {
                           </div>
                         </div>
                       </td>
-                      <td>{catName}</td>
-                      <td style={{ fontWeight: 800, color: 'var(--navy-900)' }}>
+                      <td data-label="Category">{catName}</td>
+                      <td data-label="Wholesale" style={{ fontWeight: 800, color: 'var(--navy-900)' }}>
                         ₹{p.wholesalePrice}
                       </td>
-                      <td style={{ color: 'var(--text-muted)' }}>₹{p.mrp}</td>
-                      <td>
+                      <td data-label="MRP" style={{ color: 'var(--text-muted)' }}>₹{p.mrp}</td>
+                      <td data-label="MOQ">
                         {p.minOrderQty} {p.unit}
                       </td>
-                      <td>
+                      <td data-label="Stock">
                         <span
                           className={`badge ${
                             p.stock <= 10
@@ -386,12 +386,12 @@ export function ProductsPage() {
                           {p.stock}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <span className={`badge ${p.isActive ? 'badge-success' : 'badge-neutral'}`}>
                           {p.isActive ? 'Active' : 'Hidden'}
                         </span>
                       </td>
-                      <td>
+                      <td data-label="Actions">
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button className="btn btn-outline btn-sm" onClick={() => openEdit(p)}>
                             <Edit2 size={14} />

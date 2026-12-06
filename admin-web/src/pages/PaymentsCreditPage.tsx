@@ -107,11 +107,11 @@ export function PaymentsCreditPage() {
             <tbody>
               {retailers.map((r) => (
                 <tr key={r._id}>
-                  <td>
+                  <td data-label="Shop">
                     <div style={{ fontWeight: 700 }}>{r.shopName}</div>
                     <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>{r.mobile}</div>
                   </td>
-                  <td>
+                  <td data-label="Udhaar">
                     <span
                       className={`badge ${
                         r.creditAccount?.isEnabled ? 'badge-success' : 'badge-neutral'
@@ -120,11 +120,11 @@ export function PaymentsCreditPage() {
                       {r.creditAccount?.isEnabled ? r.creditAccount.status : 'DISABLED'}
                     </span>
                   </td>
-                  <td>₹{(r.creditAccount?.creditLimit ?? 0).toLocaleString('en-IN')}</td>
-                  <td style={{ fontWeight: 800, color: 'var(--orange-600)' }}>
+                  <td data-label="Limit">₹{(r.creditAccount?.creditLimit ?? 0).toLocaleString('en-IN')}</td>
+                  <td data-label="Due" style={{ fontWeight: 800, color: 'var(--orange-600)' }}>
                     ₹{(r.creditAccount?.outstandingBalance ?? 0).toLocaleString('en-IN')}
                   </td>
-                  <td>
+                  <td data-label="Due Date">
                     {r.creditAccount?.dueDate
                       ? new Date(r.creditAccount.dueDate).toLocaleDateString()
                       : '—'}
@@ -176,17 +176,17 @@ export function PaymentsCreditPage() {
                   const ord = typeof p.order === 'object' ? p.order : null;
                   return (
                     <tr key={p._id}>
-                      <td style={{ fontWeight: 700 }}>{p.receiptNumber}</td>
-                      <td>{ret?.shopName || 'Retailer'}</td>
-                      <td>
+                      <td data-label="Receipt #" style={{ fontWeight: 700 }}>{p.receiptNumber}</td>
+                      <td data-label="Retailer">{ret?.shopName || 'Retailer'}</td>
+                      <td data-label="Type">
                         <span className="badge badge-info">{p.type}</span>
                       </td>
-                      <td>{p.method}</td>
-                      <td style={{ fontWeight: 800, color: 'var(--success)' }}>
+                      <td data-label="Method">{p.method}</td>
+                      <td data-label="Amount" style={{ fontWeight: 800, color: 'var(--success)' }}>
                         ₹{p.amount.toLocaleString('en-IN')}
                       </td>
-                      <td>{ord?.orderNumber || 'Account Credit'}</td>
-                      <td>{new Date(p.paidAt).toLocaleString()}</td>
+                      <td data-label="Order #">{ord?.orderNumber || 'Account Credit'}</td>
+                      <td data-label="Date">{new Date(p.paidAt).toLocaleString()}</td>
                     </tr>
                   );
                 })}

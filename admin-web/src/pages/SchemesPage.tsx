@@ -157,24 +157,24 @@ export function SchemesPage() {
               <tbody>
                 {schemes.map((s) => (
                   <tr key={s._id}>
-                    <td>
+                    <td data-label="Scheme">
                       <div style={{ fontWeight: 700 }}>{s.title}</div>
                       <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
                         {s.applicableCategory?.name || 'All Categories'}
                       </div>
                     </td>
-                    <td>
+                    <td data-label="Period">
                       {new Date(s.startDate).toLocaleDateString()} —{' '}
                       {new Date(s.endDate).toLocaleDateString()}
                     </td>
-                    <td style={{ fontWeight: 800 }}>{s.targetQty} pcs</td>
-                    <td>{s.rewardTitle}</td>
-                    <td>
+                    <td data-label="Target Qty" style={{ fontWeight: 800 }}>{s.targetQty} pcs</td>
+                    <td data-label="Reward">{s.rewardTitle}</td>
+                    <td data-label="Status">
                       <span className={`badge ${s.isActive ? 'badge-success' : 'badge-neutral'}`}>
                         {s.isActive ? 'ACTIVE' : 'ENDED'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Actions">
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button className="btn btn-outline btn-sm" onClick={() => openEdit(s)}>
                           <Edit2 size={14} />

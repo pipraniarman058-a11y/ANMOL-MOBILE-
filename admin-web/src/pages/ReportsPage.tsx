@@ -51,48 +51,52 @@ export function ReportsPage() {
           <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>
             Sales by Payment Channel
           </h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Payment Method</th>
-                <th>Orders</th>
-                <th>Total Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.salesByMethod.map((row) => (
-                <tr key={row._id}>
-                  <td style={{ fontWeight: 700 }}>{row._id}</td>
-                  <td>{row.count}</td>
-                  <td>₹{row.amount.toLocaleString('en-IN')}</td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Payment Method</th>
+                  <th>Orders</th>
+                  <th>Total Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.salesByMethod.map((row) => (
+                  <tr key={row._id}>
+                    <td data-label="Method" style={{ fontWeight: 700 }}>{row._id}</td>
+                    <td data-label="Orders">{row.count}</td>
+                    <td data-label="Amount">₹{row.amount.toLocaleString('en-IN')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="card">
           <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>
             Orders by Fulfillment Stage
           </h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Status</th>
-                <th>Orders</th>
-                <th>Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.salesByStatus.map((row) => (
-                <tr key={row._id}>
-                  <td style={{ fontWeight: 700 }}>{row._id}</td>
-                  <td>{row.count}</td>
-                  <td>₹{row.amount.toLocaleString('en-IN')}</td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Orders</th>
+                  <th>Value</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.salesByStatus.map((row) => (
+                  <tr key={row._id}>
+                    <td data-label="Status" style={{ fontWeight: 700 }}>{row._id}</td>
+                    <td data-label="Orders">{row.count}</td>
+                    <td data-label="Value">₹{row.amount.toLocaleString('en-IN')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -101,27 +105,29 @@ export function ReportsPage() {
           <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>
             Top Wholesale Products
           </h2>
-          <table>
-            <thead>
-              <tr>
-                <th>Product</th>
-                <th>Units Sold</th>
-                <th>Revenue</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.topProducts.map((p) => (
-                <tr key={p._id}>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{p.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.sku}</div>
-                  </td>
-                  <td>{p.unitsSold}</td>
-                  <td style={{ fontWeight: 700 }}>₹{p.revenue.toLocaleString('en-IN')}</td>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Product</th>
+                  <th>Units Sold</th>
+                  <th>Revenue</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {data.topProducts.map((p) => (
+                  <tr key={p._id}>
+                    <td data-label="Product">
+                      <div style={{ fontWeight: 600 }}>{p.name}</div>
+                      <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.sku}</div>
+                    </td>
+                    <td data-label="Units">{p.unitsSold}</td>
+                    <td data-label="Revenue" style={{ fontWeight: 700 }}>₹{p.revenue.toLocaleString('en-IN')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="card">
@@ -131,31 +137,33 @@ export function ReportsPage() {
           {data.outstandingCredit.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>No pending Udhaar balances.</p>
           ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Shop</th>
-                  <th>Outstanding</th>
-                  <th>Due Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.outstandingCredit.map((c) => (
-                  <tr key={c._id}>
-                    <td>
-                      <div style={{ fontWeight: 700 }}>{c.retailer?.shopName}</div>
-                      <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                        {c.retailer?.city} • {c.retailer?.mobile}
-                      </div>
-                    </td>
-                    <td style={{ fontWeight: 800, color: 'var(--danger)' }}>
-                      ₹{c.outstandingBalance.toLocaleString('en-IN')}
-                    </td>
-                    <td>{c.dueDate ? new Date(c.dueDate).toLocaleDateString() : 'Not set'}</td>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Shop</th>
+                    <th>Outstanding</th>
+                    <th>Due Date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.outstandingCredit.map((c) => (
+                    <tr key={c._id}>
+                      <td data-label="Shop">
+                        <div style={{ fontWeight: 700 }}>{c.retailer?.shopName}</div>
+                        <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                          {c.retailer?.city} • {c.retailer?.mobile}
+                        </div>
+                      </td>
+                      <td data-label="Outstanding" style={{ fontWeight: 800, color: 'var(--danger)' }}>
+                        ₹{c.outstandingBalance.toLocaleString('en-IN')}
+                      </td>
+                      <td data-label="Due Date">{c.dueDate ? new Date(c.dueDate).toLocaleDateString() : 'Not set'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       </div>
