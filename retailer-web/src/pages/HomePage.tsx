@@ -8,7 +8,7 @@ import {
   Gift,
   Wallet,
 } from 'lucide-react';
-import { apiRequest, downloadCatalogPdf } from '../api/client';
+import { apiRequest, downloadCatalogPdf, getWebCache, setWebCache } from '../api/client';
 import { Banner, Category, Product } from '../types';
 import { useSocket } from '../context/SocketContext';
 import { useCart } from '../context/CartContext';
@@ -30,16 +30,18 @@ export function HomePage() {
   const { subscribe } = useSocket();
   const { showToast } = useCart();
 
-  const [home, setHome] = useState<HomeData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cachedHome = getWebCache<HomeData>('home_data');
+  const [home, setHome] = useState<HomeData | null>(cachedHome);
+  const [loading, setLoading] = useState(!cachedHome);
   const [bannerIdx, setBannerIdx] = useState(0);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const loadHome = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
+    if (!silent && !home) setLoading(true);
     try {
       const data = await apiRequest<HomeData>('/api/catalog/home');
       setHome(data);
+      setWebCache('home_data', data);
     } catch {
       // ignore transient refresh issues
     } finally {

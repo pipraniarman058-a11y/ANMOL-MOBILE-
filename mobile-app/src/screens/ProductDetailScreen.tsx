@@ -120,7 +120,7 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
               {product.images.map((img, idx) => (
                 <View key={idx} style={{ width: SCREEN_WIDTH, height: 300, backgroundColor: COLORS.white }}>
                   <Image
-                    source={{ uri: resolveImageUrl(img.url) }}
+                    source={{ uri: resolveImageUrl(img.url, 1080) }}
                     style={styles.heroImage}
                     resizeMode="contain"
                   />

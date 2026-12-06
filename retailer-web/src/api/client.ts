@@ -24,11 +24,45 @@ export function clearTokens() {
   localStorage.removeItem(REFRESH_KEY);
 }
 
-export function resolveImageUrl(url?: string): string | undefined {
+export function resolveImageUrl(url?: string, width = 600): string | undefined {
   if (!url) return undefined;
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+  let full = url;
+  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+    full = `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+  }
+  if (full.includes('res.cloudinary.com/') && full.includes('/upload/') && !full.includes('/upload/f_auto')) {
+    return full.replace('/upload/', `/upload/f_auto,q_auto:good,w_${width},c_limit/`);
+  }
+  return full;
 }
+
+export function getWebCache<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(`anmol_web_${key}`);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setWebCache(key: string, data: unknown): void {
+  try {
+    localStorage.setItem(`anmol_web_${key}`, JSON.stringify(data));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearWebCache(key: string): void {
+  try {
+    localStorage.removeItem(`anmol_web_${key}`);
+  } catch {
+    // ignore
+  }
+}
+
+const inflightGet = new Map<string, Promise<unknown>>();
+let refreshPromise: Promise<string | null> | null = null;
 
 export class ApiError extends Error {
   status?: number;
@@ -73,41 +107,80 @@ export async function apiRequest<T = unknown>(
   options: RequestInit = {},
   retry = true
 ): Promise<T> {
-  const { accessToken } = getStoredTokens();
-  const isFormData = options.body instanceof FormData;
+  const method = (options.method || 'GET').toUpperCase();
+  const isGet = method === 'GET';
 
-  const headers: Record<string, string> = {
-    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-    ...(options.headers as Record<string, string> | undefined),
+  if (isGet && inflightGet.has(path)) {
+    return inflightGet.get(path) as Promise<T>;
+  }
+
+  const run = async (attempt = 0): Promise<T> => {
+    const { accessToken } = getStoredTokens();
+    const isFormData = options.body instanceof FormData;
+
+    const headers: Record<string, string> = {
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(options.headers as Record<string, string> | undefined),
+    };
+
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), isGet ? 12000 : 20000);
+    let res: Response;
+    try {
+      res = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers,
+        signal: controller.signal,
+      });
+    } catch {
+      window.clearTimeout(timer);
+      if (isGet && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+        return run(attempt + 1);
+      }
+      throw new ApiError('Network unavailable. Check your internet connection.');
+    }
+    window.clearTimeout(timer);
+
+    if (res.status === 401 && retry) {
+      if (!refreshPromise) {
+        refreshPromise = refreshSession().finally(() => {
+          refreshPromise = null;
+        });
+      }
+      const fresh = await refreshPromise;
+      if (fresh) {
+        return apiRequest<T>(path, options, false);
+      }
+    }
+
+    if (isGet && res.status >= 502 && res.status <= 504 && attempt < 2) {
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
+      return run(attempt + 1);
+    }
+
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || !json.success) {
+      throw new ApiError(
+        json?.error?.message || `Request failed (${res.status})`,
+        res.status,
+        json?.error?.code,
+        json?.error?.details
+      );
+    }
+
+    return json.data as T;
   };
 
-  if (accessToken) {
-    headers.Authorization = `Bearer ${accessToken}`;
-  }
+  if (!isGet) return run(0);
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers,
-  });
-
-  if (res.status === 401 && retry) {
-    const fresh = await refreshSession();
-    if (fresh) {
-      return apiRequest<T>(path, options, false);
-    }
-  }
-
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok || !json.success) {
-    throw new ApiError(
-      json?.error?.message || `Request failed (${res.status})`,
-      res.status,
-      json?.error?.code,
-      json?.error?.details
-    );
-  }
-
-  return json.data as T;
+  const p = run(0).finally(() => inflightGet.delete(path));
+  inflightGet.set(path, p);
+  return p;
 }
 
 export async function downloadCatalogPdf(): Promise<void> {

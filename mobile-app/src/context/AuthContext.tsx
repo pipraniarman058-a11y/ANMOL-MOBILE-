@@ -1,5 +1,14 @@
 import React, { createContext, useContext, useState } from 'react';
-import { apiRequest, clearTokens, getTokens, saveTokens } from '../api/client';
+import {
+  ApiError,
+  apiRequest,
+  clearCachedJson,
+  clearTokens,
+  getCachedJson,
+  getTokens,
+  saveTokens,
+  setCachedJson,
+} from '../api/client';
 import { Retailer } from '../types';
 
 export interface SupportInfo {
@@ -8,6 +17,11 @@ export interface SupportInfo {
   whatsapp: string;
   email: string;
   hours: string;
+}
+
+interface CachedProfile {
+  retailer: Retailer;
+  support?: SupportInfo;
 }
 
 interface AuthContextValue {
@@ -36,20 +50,40 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await apiRequest<{ retailer: Retailer; support: SupportInfo }>('/api/retailer/me');
       setRetailer(data.retailer);
       setSupport(data.support);
+      await setCachedJson('retailer_profile', data);
       return data.retailer;
-    } catch {
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        await clearTokens();
+        await clearCachedJson('retailer_profile');
+        setRetailer(null);
+      }
       return null;
     }
   }
 
   async function bootstrapSession() {
-    const { accessToken, refreshToken } = await getTokens();
+    const [{ accessToken, refreshToken }, cached] = await Promise.all([
+      getTokens(),
+      getCachedJson<CachedProfile>('retailer_profile'),
+    ]);
+
     if (!accessToken && !refreshToken) {
       setBootstrapped(true);
       return;
     }
+
+    // Instant startup: render cached retailer immediately while revalidating in background
+    if (cached?.retailer) {
+      setRetailer(cached.retailer);
+      if (cached.support) setSupport(cached.support);
+      setBootstrapped(true);
+      void refreshProfile();
+      return;
+    }
+
     const profile = await refreshProfile();
-    if (!profile) {
+    if (!profile && !accessToken) {
       await clearTokens();
       setRetailer(null);
     }
@@ -63,7 +97,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   ) {
     await saveTokens(accessToken, refreshToken);
     setRetailer(ret);
-    await refreshProfile();
+    await setCachedJson('retailer_profile', { retailer: ret });
+    void refreshProfile();
   }
 
   async function logout() {
@@ -72,7 +107,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore network failure during logout
     }
-    await clearTokens();
+    await Promise.all([
+      clearTokens(),
+      clearCachedJson('retailer_profile'),
+      clearCachedJson('home_data'),
+      clearCachedJson('categories_data'),
+    ]);
     setRetailer(null);
   }
 

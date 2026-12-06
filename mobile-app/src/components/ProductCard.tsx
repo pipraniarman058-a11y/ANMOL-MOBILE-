@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Product } from '../types';
@@ -9,21 +9,38 @@ import { useWishlist } from '../context/WishlistContext';
 interface Props {
   product: Product;
   onPress: () => void;
-  onQuickAdd?: () => void;
+  onQuickAdd?: () => Promise<void> | void;
   compact?: boolean;
   badgeText?: string;
 }
 
-export function ProductCard({ product, onPress, onQuickAdd, compact, badgeText }: Props) {
+export const ProductCard = memo(function ProductCard({
+  product,
+  onPress,
+  onQuickAdd,
+  compact,
+  badgeText,
+}: Props) {
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const [adding, setAdding] = useState(false);
   const saved = isWishlisted(product._id);
 
-  const imageUri = resolveImageUrl(product.images?.[0]?.url);
+  const imageUri = resolveImageUrl(product.images?.[0]?.url, 480);
   const marginPct =
     product.mrp > product.wholesalePrice
       ? Math.round(((product.mrp - product.wholesalePrice) / product.mrp) * 100)
       : 0;
   const outOfStock = product.stock < product.minOrderQty;
+
+  async function handleQuickAddPress() {
+    if (!onQuickAdd || outOfStock || adding) return;
+    setAdding(true);
+    try {
+      await onQuickAdd();
+    } finally {
+      setAdding(false);
+    }
+  }
 
   return (
     <TouchableOpacity
@@ -105,23 +122,23 @@ export function ProductCard({ product, onPress, onQuickAdd, compact, badgeText }
         {onQuickAdd && (
           <TouchableOpacity
             activeOpacity={0.85}
-            style={[styles.addBtn, outOfStock && styles.addBtnDisabled]}
-            disabled={outOfStock}
+            style={[styles.addBtn, (outOfStock || adding) && styles.addBtnDisabled]}
+            disabled={outOfStock || adding}
             onPress={(e) => {
               e.stopPropagation();
-              onQuickAdd();
+              void handleQuickAddPress();
             }}
           >
             <Ionicons name="cart-outline" size={14} color={COLORS.white} />
             <Text style={styles.addBtnText}>
-              {outOfStock ? 'Unavailable' : 'Add to Cart'}
+              {outOfStock ? 'Unavailable' : adding ? 'Adding...' : 'Add to Cart'}
             </Text>
           </TouchableOpacity>
         )}
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {

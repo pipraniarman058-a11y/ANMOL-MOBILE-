@@ -1,6 +1,7 @@
 import express, { Request } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
+import compression from 'compression';
 import morgan from 'morgan';
 import path from 'path';
 import { env } from './config/env';
@@ -18,6 +19,7 @@ import productRoutes from './routes/productRoutes';
 export function createApp() {
   const app = express();
 
+  app.use(compression());
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
   const allowedOrigins = env.CORS_ORIGINS.split(',')
@@ -54,7 +56,10 @@ export function createApp() {
   );
 
   // Serve locally uploaded images if Cloudinary is not configured
-  app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+  app.use(
+    '/uploads',
+    express.static(path.resolve(process.cwd(), 'uploads'), { maxAge: '7d', etag: true })
+  );
 
   app.get('/health', (_req, res) => {
     res.json({

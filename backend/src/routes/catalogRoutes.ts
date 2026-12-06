@@ -37,17 +37,22 @@ const productQuerySchema = z.object({
 
 router.get('/home', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
+    const listFields = '-description -specifications -tags';
     const [categories, featuredProducts, latestProducts, topAgg, activeSchemesCount] =
       await Promise.all([
-        Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }),
+        Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean(),
         Product.find({ isActive: true, isFeatured: true })
+          .select(listFields)
           .populate('category', 'name slug')
           .sort({ updatedAt: -1 })
-          .limit(10),
+          .limit(10)
+          .lean(),
         Product.find({ isActive: true })
+          .select(listFields)
           .populate('category', 'name slug')
           .sort({ createdAt: -1 })
-          .limit(10),
+          .limit(10)
+          .lean(),
         Order.aggregate([
           { $match: { orderStatus: { $ne: 'CANCELLED' } } },
           { $unwind: '$items' },
@@ -60,13 +65,18 @@ router.get('/home', async (_req: AuthenticatedRequest, res: Response, next: Next
 
     const topIds = topAgg.map((t) => t._id);
     let topSellingProducts = topIds.length
-      ? await Product.find({ _id: { $in: topIds }, isActive: true }).populate('category', 'name slug')
+      ? await Product.find({ _id: { $in: topIds }, isActive: true })
+          .select(listFields)
+          .populate('category', 'name slug')
+          .lean()
       : [];
     if (topSellingProducts.length < 4) {
       topSellingProducts = await Product.find({ isActive: true })
+        .select(listFields)
         .populate('category', 'name slug')
         .sort({ stock: -1, wholesalePrice: 1 })
-        .limit(8);
+        .limit(8)
+        .lean();
     }
 
     const banners = [
@@ -143,7 +153,7 @@ router.get('/pdf', async (_req: AuthenticatedRequest, res: Response, next: NextF
 
 router.get('/categories', async (_req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   try {
-    const categories = await Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 });
+    const categories = await Category.find({ isActive: true }).sort({ sortOrder: 1, name: 1 }).lean();
     res.json({ success: true, data: { categories } });
   } catch (err) {
     next(err);
@@ -205,10 +215,12 @@ router.get(
       const skip = (q.page - 1) * q.limit;
       const [products, total] = await Promise.all([
         Product.find(filter)
+          .select('-description -specifications -tags')
           .populate('category', 'name slug')
           .sort(sortMap[q.sort] || { createdAt: -1 })
           .skip(skip)
-          .limit(q.limit),
+          .limit(q.limit)
+          .lean(),
         Product.countDocuments(filter),
       ]);
 

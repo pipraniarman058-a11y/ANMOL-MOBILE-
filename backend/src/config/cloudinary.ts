@@ -28,7 +28,9 @@ export async function uploadProductImage(
         {
           folder,
           resource_type: 'image',
-          transformation: [{ width: 1200, height: 1200, crop: 'limit', quality: 'auto' }],
+          transformation: [
+            { width: 1200, height: 1200, crop: 'limit', quality: 'auto:good', fetch_format: 'auto' },
+          ],
         },
         (error, result) => {
           if (error || !result) {

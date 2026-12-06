@@ -77,11 +77,12 @@ textarea {
 
 .top-navbar-inner {
   max-width: 1320px;
+  width: 100%;
   margin: 0 auto;
-  padding: 12px 20px;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
 }
 
 .brand-mark {
@@ -126,8 +127,9 @@ textarea {
 }
 
 .top-search-form {
-  flex: 1;
-  max-width: 480px;
+  flex: 1 1 220px;
+  min-width: 160px;
+  max-width: 340px;
   display: flex;
   align-items: center;
   background: #f8fafc;
@@ -167,18 +169,21 @@ textarea {
 .desktop-nav-links {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   margin-left: auto;
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .desktop-nav-link {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 13px;
+  gap: 5px;
+  padding: 7px 10px;
   border-radius: 10px;
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   color: #475569;
   transition: all 0.16s ease;
   position: relative;
@@ -273,6 +278,12 @@ textarea {
 /* Mobile Fixed Bottom Navigation (MAKPOWER 5-tab bar) */
 .mobile-bottom-nav {
   display: none;
+}
+
+@media (max-width: 1180px) {
+  .live-pill-text {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {

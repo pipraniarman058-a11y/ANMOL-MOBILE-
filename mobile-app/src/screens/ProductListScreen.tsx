@@ -9,16 +9,18 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
-import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
+import { apiRequest, getCachedJson, setCachedJson } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useSocket } from '../context/SocketContext';
 import { applyProductSyncToList } from '../utils/productSync';
 import { ProductCard } from '../components/ProductCard';
 import { Category, Product } from '../types';
 import { COLORS } from '../theme/colors';
+
+const PAGE_LIMIT = 20;
 
 const SORTS = [
   { key: 'newest', label: 'Newest' },
@@ -38,9 +40,13 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
   const [products, setProducts] = useState<Product[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>(initialSlug);
   const [search, setSearch] = useState(initialSearch);
+  const [debouncedSearch, setDebouncedSearch] = useState(initialSearch);
   const [sort, setSort] = useState('newest');
   const [inStockOnly, setInStockOnly] = useState(false);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     if (route?.params?.categorySlug !== undefined) {
@@ -48,43 +54,81 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
     }
     if (route?.params?.initialSearch !== undefined) {
       setSearch(route.params.initialSearch || '');
+      setDebouncedSearch(route.params.initialSearch || '');
     }
   }, [route?.params?.categorySlug, route?.params?.initialSearch]);
 
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const qs = new URLSearchParams();
-      if (selectedCategory) qs.set('category', selectedCategory);
-      if (featuredOnly) qs.set('featured', 'true');
-      if (search.trim()) qs.set('search', search.trim());
-      if (inStockOnly) qs.set('inStock', 'true');
-      qs.set('sort', sort);
-      qs.set('limit', '50');
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 300);
+    return () => clearTimeout(t);
+  }, [search]);
 
-      const [prodRes, catRes] = await Promise.all([
-        apiRequest<{ products: Product[] }>(`/api/catalog/products?${qs.toString()}`),
-        categories.length === 0
-          ? apiRequest<{ categories: Category[] }>('/api/catalog/categories')
-          : Promise.resolve(null),
-      ]);
+  useEffect(() => {
+    getCachedJson<Category[]>('categories_data').then((cached) => {
+      if (cached?.length) setCategories(cached);
+    });
+  }, []);
 
-      setProducts(prodRes.products);
-      if (catRes) setCategories(catRes.categories);
-    } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load products');
-    } finally {
-      setLoading(false);
-    }
-  }, [selectedCategory, featuredOnly, search, sort, inStockOnly]);
+  const fetchProducts = useCallback(
+    async (targetPage = 1, append = false) => {
+      if (append) {
+        if (loadingMore || !hasMore) return;
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+      }
 
-  useFocusEffect(
-    useCallback(() => {
-      fetchProducts();
-      const fallbackTimer = setInterval(fetchProducts, 20000);
-      return () => clearInterval(fallbackTimer);
-    }, [fetchProducts])
+      try {
+        const qs = new URLSearchParams();
+        if (selectedCategory) qs.set('category', selectedCategory);
+        if (featuredOnly) qs.set('featured', 'true');
+        if (debouncedSearch) qs.set('search', debouncedSearch);
+        if (inStockOnly) qs.set('inStock', 'true');
+        qs.set('sort', sort);
+        qs.set('page', String(targetPage));
+        qs.set('limit', String(PAGE_LIMIT));
+
+        const [prodRes, catRes] = await Promise.all([
+          apiRequest<{
+            products: Product[];
+            pagination?: { page: number; totalPages: number };
+          }>(`/api/catalog/products?${qs.toString()}`),
+          categories.length === 0
+            ? apiRequest<{ categories: Category[] }>('/api/catalog/categories')
+            : Promise.resolve(null),
+        ]);
+
+        const fetched = prodRes.products || [];
+        setProducts((prev) => {
+          if (!append) return fetched;
+          const seen = new Set(prev.map((p) => p._id));
+          return [...prev, ...fetched.filter((p) => !seen.has(p._id))];
+        });
+        const totalPages = prodRes.pagination?.totalPages || 1;
+        setPage(targetPage);
+        setHasMore(targetPage < totalPages);
+
+        if (catRes) {
+          setCategories(catRes.categories);
+          void setCachedJson('categories_data', catRes.categories);
+        }
+      } catch (err) {
+        if (!append) {
+          Alert.alert('Notice', err instanceof Error ? err.message : 'Failed to load products');
+        }
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [selectedCategory, featuredOnly, debouncedSearch, sort, inStockOnly, categories.length, loadingMore, hasMore]
   );
+
+  useEffect(() => {
+    void fetchProducts(1, false);
+  }, [selectedCategory, featuredOnly, debouncedSearch, sort, inStockOnly]);
 
   useEffect(() => {
     return subscribeProducts((event) => {
@@ -101,10 +145,10 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
           incoming.category === selectedCategory;
         const matchesStock = !inStockOnly || incoming.stock > 0;
         const matchesSearch =
-          !search.trim() ||
+          !debouncedSearch ||
           `${incoming.name} ${incoming.brand} ${incoming.sku}`
             .toLowerCase()
-            .includes(search.trim().toLowerCase());
+            .includes(debouncedSearch.toLowerCase());
 
         if (!matchesCat || !matchesStock || !matchesSearch) {
           return prev.filter((p) => p._id !== incoming._id);
@@ -112,7 +156,7 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
         return applyProductSyncToList(prev, event, { prependIfNew: true });
       });
     });
-  }, [subscribeProducts, selectedCategory, inStockOnly, search]);
+  }, [subscribeProducts, selectedCategory, inStockOnly, debouncedSearch]);
 
   async function handleQuickAdd(p: Product) {
     try {
@@ -136,10 +180,15 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
             value={search}
             onChangeText={setSearch}
             returnKeyType="search"
-            onSubmitEditing={fetchProducts}
+            onSubmitEditing={() => setDebouncedSearch(search.trim())}
           />
           {search.length > 0 && (
-            <TouchableOpacity onPress={() => setSearch('')}>
+            <TouchableOpacity
+              onPress={() => {
+                setSearch('');
+                setDebouncedSearch('');
+              }}
+            >
               <Ionicons name="close-circle" size={18} color={COLORS.textMuted} />
             </TouchableOpacity>
           )}
@@ -196,7 +245,7 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
         </View>
       </View>
 
-      {loading ? (
+      {loading && products.length === 0 ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={COLORS.orange} />
         </View>
@@ -210,8 +259,23 @@ export function ProductListScreen({ route, navigation }: { route: any; navigatio
           data={products}
           numColumns={2}
           keyExtractor={(item) => item._id}
+          initialNumToRender={8}
+          maxToRenderPerBatch={8}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+          onEndReached={() => {
+            if (hasMore && !loadingMore) void fetchProducts(page + 1, true);
+          }}
+          onEndReachedThreshold={0.4}
           columnWrapperStyle={{ gap: 10, paddingHorizontal: 14 }}
           contentContainerStyle={{ gap: 10, paddingVertical: 14 }}
+          ListFooterComponent={
+            loadingMore ? (
+              <View style={{ paddingVertical: 14, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color={COLORS.orange} />
+              </View>
+            ) : null
+          }
           renderItem={({ item }) => (
             <View style={{ flex: 1 }}>
               <ProductCard
@@ -263,8 +327,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.22)',
   },
   sortPillActive: { backgroundColor: COLORS.white, borderColor: COLORS.white },
-  sortText: { color: 'rgba(255,255,255,0.85)', fontSize: 11, fontWeight: '700' },
+  sortText: { fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.85)' },
   sortTextActive: { color: COLORS.navy },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
-  emptyText: { color: COLORS.textMuted, fontSize: 15, fontWeight: '600' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  emptyText: { fontSize: 15, fontWeight: '700', color: COLORS.textMuted },
 });

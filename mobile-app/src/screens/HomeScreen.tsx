@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -17,7 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { API_BASE_URL, apiRequest, getTokens } from '../api/client';
+import { API_BASE_URL, apiRequest, getCachedJson, getTokens, setCachedJson } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { useSocket } from '../context/SocketContext';
@@ -48,26 +48,43 @@ export function HomeScreen({ navigation }: { navigation: any }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const lastFetchedRef = useRef(0);
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    getCachedJson<HomeData>('home_data').then((cached) => {
+      if (cached) {
+        setData(cached);
+        setLoading(false);
+      }
+    });
+  }, []);
+
+  const loadData = useCallback(async (force = false) => {
+    if (!force && Date.now() - lastFetchedRef.current < 15000) {
+      return;
+    }
     try {
       const [homeRes] = await Promise.all([
         apiRequest<HomeData>('/api/catalog/home'),
         fetchCart().catch(() => undefined),
       ]);
+      lastFetchedRef.current = Date.now();
       setData(homeRes);
+      void setCachedJson('home_data', homeRes);
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Unable to load home');
+      if (!data) {
+        Alert.alert('Notice', err instanceof Error ? err.message : 'Unable to load home');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [data, fetchCart]);
 
   useFocusEffect(
     useCallback(() => {
-      loadData();
-      const timer = setInterval(loadData, 20000);
+      void loadData(false);
+      const timer = setInterval(() => void loadData(true), 30000);
       return () => clearInterval(timer);
     }, [loadData])
   );
@@ -219,7 +236,7 @@ export function HomeScreen({ navigation }: { navigation: any }) {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadData();
+                void loadData(true);
               }}
             />
           }

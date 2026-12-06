@@ -497,7 +497,7 @@ router.delete('/products/:id', async (req: AuthenticatedRequest, res: Response, 
 
 router.post(
   '/products/:id/images',
-  uploadMiddleware.array('images', 6),
+  uploadMiddleware.array('images', 12),
   async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
       const product = await uploadProductImagesService(

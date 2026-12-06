@@ -1,5 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiRequest, clearTokens, getStoredTokens, saveTokens } from '../api/client';
+import {
+  ApiError,
+  apiRequest,
+  clearTokens,
+  clearWebCache,
+  getStoredTokens,
+  getWebCache,
+  saveTokens,
+  setWebCache,
+} from '../api/client';
 import { Retailer, SupportInfo } from '../types';
 
 interface AuthContextValue {
@@ -16,9 +25,13 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [loading, setLoading] = useState(true);
-  const [retailer, setRetailer] = useState<Retailer | null>(null);
-  const [support, setSupport] = useState<SupportInfo | null>(null);
+  const cachedProfile = getWebCache<{ retailer: Retailer; support?: SupportInfo }>('retailer_profile');
+  const { accessToken: initialToken } = getStoredTokens();
+  const [loading, setLoading] = useState(Boolean(initialToken && !cachedProfile?.retailer));
+  const [retailer, setRetailer] = useState<Retailer | null>(
+    initialToken ? cachedProfile?.retailer || null : null
+  );
+  const [support, setSupport] = useState<SupportInfo | null>(cachedProfile?.support || null);
 
   const refreshProfile = useCallback(async () => {
     const { accessToken } = getStoredTokens();
@@ -30,10 +43,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const data = await apiRequest<{ retailer: Retailer; support?: SupportInfo }>('/api/retailer/me');
       setRetailer(data.retailer);
       if (data.support) setSupport(data.support);
+      setWebCache('retailer_profile', data);
       return data.retailer;
-    } catch {
-      clearTokens();
-      setRetailer(null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        clearTokens();
+        clearWebCache('retailer_profile');
+        setRetailer(null);
+      }
       return null;
     }
   }, []);
@@ -46,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (nextRetailer: Retailer, accessToken: string, refreshToken: string) => {
       saveTokens(accessToken, refreshToken);
       setRetailer(nextRetailer);
+      setWebCache('retailer_profile', { retailer: nextRetailer });
     },
     []
   );
@@ -57,6 +75,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Ignore network failure during logout
     } finally {
       clearTokens();
+      clearWebCache('retailer_profile');
+      clearWebCache('home_data');
       setRetailer(null);
     }
   }, []);

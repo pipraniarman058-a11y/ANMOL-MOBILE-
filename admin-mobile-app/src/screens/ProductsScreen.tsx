@@ -49,6 +49,7 @@ export function ProductsScreen() {
     isActive: true,
   });
   const [saving, setSaving] = useState(false);
+  const [uploadStatus, setUploadStatus] = useState('');
 
   const loadAll = useCallback(async () => {
     try {
@@ -155,11 +156,11 @@ export function ProductsScreen() {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: true,
-      quality: 0.8,
-      selectionLimit: 5,
+      quality: 0.78,
+      selectionLimit: 12,
     });
     if (!result.canceled && result.assets.length > 0) {
-      setSelectedImages((prev) => [...prev, ...result.assets].slice(0, 6));
+      setSelectedImages((prev) => [...prev, ...result.assets].slice(0, 12));
     }
   }
 
@@ -180,11 +181,13 @@ export function ProductsScreen() {
   }
 
   async function saveProduct() {
+    if (saving) return;
     if (!form.name.trim() || !form.sku.trim() || !form.category) {
       Alert.alert('Required', 'Name, SKU, and Category are required.');
       return;
     }
     setSaving(true);
+    setUploadStatus('Saving product details...');
     try {
       const payload = {
         name: form.name.trim(),
@@ -201,42 +204,64 @@ export function ProductsScreen() {
         isActive: form.isActive,
       };
 
-      let savedId = editing?._id;
+      let savedProduct: Product;
       if (editing) {
-        await apiRequest(`/api/admin/products/${editing._id}`, {
+        const res = await apiRequest<{ product: Product }>(`/api/admin/products/${editing._id}`, {
           method: 'PUT',
           body: JSON.stringify(payload),
         });
+        savedProduct = res.product;
       } else {
         const res = await apiRequest<{ product: Product }>('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        savedId = res.product._id;
+        savedProduct = res.product;
+        setEditing(savedProduct);
       }
 
-      if (savedId && selectedImages.length > 0) {
-        const fd = new FormData();
-        selectedImages.forEach((asset, idx) => {
-          const ext = asset.uri.split('.').pop()?.toLowerCase() || 'jpg';
-          const mime = asset.mimeType || (ext === 'png' ? 'image/png' : 'image/jpeg');
-          fd.append('images', {
-            uri: asset.uri,
-            name: asset.fileName || `product-${Date.now()}-${idx}.${ext}`,
-            type: mime,
-          } as unknown as Blob);
-        });
-        await apiRequest(`/api/admin/products/${savedId}/images`, {
-          method: 'POST',
-          body: fd,
-        });
+      if (selectedImages.length > 0) {
+        const remaining = [...selectedImages];
+        const batchSize = 3;
+        let uploadedCount = 0;
+        const total = remaining.length;
+
+        while (remaining.length > 0) {
+          const chunk = remaining.slice(0, batchSize);
+          setUploadStatus(
+            `Uploading images ${uploadedCount + 1}-${uploadedCount + chunk.length} of ${total}...`
+          );
+          const fd = new FormData();
+          chunk.forEach((asset, idx) => {
+            const ext = asset.uri.split('.').pop()?.toLowerCase() || 'jpg';
+            const mime = asset.mimeType || (ext === 'png' ? 'image/png' : 'image/jpeg');
+            fd.append('images', {
+              uri: asset.uri,
+              name: asset.fileName || `product-${Date.now()}-${uploadedCount + idx}.${ext}`,
+              type: mime,
+            } as unknown as Blob);
+          });
+          await apiRequest(`/api/admin/products/${savedProduct._id}/images`, {
+            method: 'POST',
+            body: fd,
+          });
+          uploadedCount += chunk.length;
+          remaining.splice(0, chunk.length);
+          setSelectedImages([...remaining]);
+        }
       }
 
       setModalOpen(false);
       await loadAll();
     } catch (err) {
-      Alert.alert('Save Error', err instanceof Error ? err.message : 'Unable to save product');
+      Alert.alert(
+        'Upload / Save Notice',
+        err instanceof Error
+          ? `${err.message}. Product is saved — tap Save & Sync Live again to retry remaining images.`
+          : 'Unable to save product'
+      );
     } finally {
+      setUploadStatus('');
       setSaving(false);
     }
   }
@@ -550,6 +575,12 @@ export function ProductsScreen() {
                 onValueChange={(v) => setForm((f) => ({ ...f, isActive: v }))}
               />
             </View>
+
+            {Boolean(uploadStatus) && (
+              <Text style={{ fontSize: 12, fontWeight: '800', color: COLORS.orange, marginTop: 6 }}>
+                {uploadStatus}
+              </Text>
+            )}
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
               <TouchableOpacity

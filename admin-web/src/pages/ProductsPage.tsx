@@ -32,6 +32,7 @@ export function ProductsPage() {
   const [newCategory, setNewCategory] = useState({ name: '', description: '' });
   const [imageFiles, setImageFiles] = useState<FileList | null>(null);
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<string>('');
 
   async function loadAll() {
     setLoading(true);
@@ -110,7 +111,9 @@ export function ProductsPage() {
 
   async function saveProduct(e: React.FormEvent) {
     e.preventDefault();
+    if (saving) return;
     setSaving(true);
+    setUploadProgress('Saving product...');
     try {
       const payload = {
         ...form,
@@ -121,34 +124,50 @@ export function ProductsPage() {
         minOrderQty: Number(form.minOrderQty),
       };
 
-      let productId = editingProduct?._id;
+      let savedProduct: Product;
       if (editingProduct) {
-        await apiRequest(`/api/admin/products/${editingProduct._id}`, {
+        const res = await apiRequest<{ product: Product }>(`/api/admin/products/${editingProduct._id}`, {
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
+        savedProduct = res.product;
       } else {
         const res = await apiRequest<{ product: Product }>('/api/admin/products', {
           method: 'POST',
           body: JSON.stringify(payload),
         });
-        productId = res.product._id;
+        savedProduct = res.product;
+        setEditingProduct(savedProduct);
       }
 
-      if (productId && imageFiles && imageFiles.length > 0) {
-        const fd = new FormData();
-        Array.from(imageFiles).forEach((f) => fd.append('images', f));
-        await apiRequest(`/api/admin/products/${productId}/images`, {
-          method: 'POST',
-          body: fd,
-        });
+      if (imageFiles && imageFiles.length > 0) {
+        const allFiles = Array.from(imageFiles);
+        const batchSize = 3;
+        for (let i = 0; i < allFiles.length; i += batchSize) {
+          const chunk = allFiles.slice(i, i + batchSize);
+          setUploadProgress(
+            `Uploading images ${i + 1}-${Math.min(allFiles.length, i + chunk.length)} of ${allFiles.length}...`
+          );
+          const fd = new FormData();
+          chunk.forEach((f) => fd.append('images', f));
+          await apiRequest(`/api/admin/products/${savedProduct._id}/images`, {
+            method: 'POST',
+            body: fd,
+          });
+        }
       }
 
+      setImageFiles(null);
       setProductModalOpen(false);
       await loadAll();
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to save product');
+      alert(
+        err instanceof Error
+          ? `${err.message} (You can safely click Save Product again to retry remaining images.)`
+          : 'Failed to save product'
+      );
     } finally {
+      setUploadProgress('');
       setSaving(false);
     }
   }
@@ -519,7 +538,7 @@ export function ProductsPage() {
                   Cancel
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>
-                  {saving ? 'Saving...' : 'Save Product'}
+                  {saving ? uploadProgress || 'Saving...' : 'Save Product'}
                 </button>
               </div>
             </form>

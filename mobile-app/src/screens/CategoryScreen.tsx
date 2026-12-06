@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,10 +7,11 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
+import { apiRequest, getCachedJson, setCachedJson } from '../api/client';
 import { Category } from '../types';
 import { COLORS } from '../theme/colors';
 
@@ -18,11 +19,24 @@ export function CategoryScreen({ navigation }: { navigation: any }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const lastFetchedRef = useRef(0);
 
-  const loadCategories = useCallback(async () => {
+  useEffect(() => {
+    getCachedJson<Category[]>('categories_data').then((cached) => {
+      if (cached && cached.length > 0) {
+        setCategories(cached);
+        setLoading(false);
+      }
+    });
+  }, []);
+
+  const loadCategories = useCallback(async (force = false) => {
+    if (!force && Date.now() - lastFetchedRef.current < 15000) return;
     try {
       const res = await apiRequest<{ categories: Category[] }>('/api/catalog/categories');
+      lastFetchedRef.current = Date.now();
       setCategories(res.categories);
+      void setCachedJson('categories_data', res.categories);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -31,7 +45,7 @@ export function CategoryScreen({ navigation }: { navigation: any }) {
 
   useFocusEffect(
     useCallback(() => {
-      loadCategories();
+      void loadCategories(false);
     }, [loadCategories])
   );
 
@@ -65,13 +79,17 @@ export function CategoryScreen({ navigation }: { navigation: any }) {
         <FlatList
           data={categories}
           numColumns={3}
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
           keyExtractor={(item) => item._id}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadCategories();
+                void loadCategories(true);
               }}
             />
           }

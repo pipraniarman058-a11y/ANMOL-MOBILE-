@@ -7,7 +7,7 @@ export const uploadMiddleware = multer({
   storage,
   limits: {
     fileSize: 10 * 1024 * 1024, // 10 MB
-    files: 6,
+    files: 12,
   },
   fileFilter: (_req, file, cb) => {
     const allowed = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
