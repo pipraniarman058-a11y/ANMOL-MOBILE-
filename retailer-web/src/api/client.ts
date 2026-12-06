@@ -24,13 +24,24 @@ export function clearTokens() {
   localStorage.removeItem(REFRESH_KEY);
 }
 
-export function resolveImageUrl(url?: string, width = 600): string | undefined {
+export function resolveRawImageUrl(url?: string): string | undefined {
   if (!url) return undefined;
-  let full = url;
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    full = `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
   }
-  if (full.includes('res.cloudinary.com/') && full.includes('/upload/') && !full.includes('/upload/f_auto')) {
+  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+export function resolveImageUrl(url?: string, width = 600): string | undefined {
+  const full = resolveRawImageUrl(url);
+  if (!full) return undefined;
+  if (
+    full.includes('res.cloudinary.com/') &&
+    full.includes('/upload/') &&
+    !full.includes('/upload/f_') &&
+    !full.includes('/upload/w_') &&
+    !full.includes('/upload/c_')
+  ) {
     return full.replace('/upload/', `/upload/f_auto,q_auto:good,w_${width},c_limit/`);
   }
   return full;

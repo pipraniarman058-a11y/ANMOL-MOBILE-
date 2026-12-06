@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShoppingCart, PackageCheck, Heart } from 'lucide-react';
 import { Product } from '../types';
-import { resolveImageUrl } from '../api/client';
+import { SmartImage } from './SmartImage';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
 import { formatCurrency } from '../utils/categoryVisuals';
@@ -17,7 +17,7 @@ export function ProductCard({ product, badgeText }: ProductCardProps) {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const [adding, setAdding] = useState(false);
 
-  const imgSrc = resolveImageUrl(product.images?.[0]?.url);
+  const rawImg = product.images?.[0]?.url;
   const marginPct =
     product.mrp > product.wholesalePrice
       ? Math.round(((product.mrp - product.wholesalePrice) / product.mrp) * 100)
@@ -43,11 +43,7 @@ export function ProductCard({ product, badgeText }: ProductCardProps) {
   return (
     <Link to={`/products/${product._id}`} className="product-card">
       <div className="product-thumb">
-        {imgSrc ? (
-          <img src={imgSrc} alt={product.name} loading="lazy" />
-        ) : (
-          <div style={{ color: '#94a3b8', fontSize: 12, fontWeight: 700 }}>ANMOL MOBILE</div>
-        )}
+        <SmartImage src={rawImg} alt={product.name} widthHint={500} loading="lazy" />
         {(badgeText || marginPct > 0) && (
           <span
             className="badge badge-orange"

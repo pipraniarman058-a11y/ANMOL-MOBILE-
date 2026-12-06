@@ -324,6 +324,14 @@ export function ProductsPage() {
                             <img
                               src={resolveImageUrl(p.images[0].url)}
                               alt={p.name}
+                              onError={(e) => {
+                                const img = e.currentTarget;
+                                if (!img.dataset.retried) {
+                                  img.dataset.retried = '1';
+                                  const raw = p.images[0].url;
+                                  img.src = raw.startsWith('http') ? raw : `${import.meta.env.VITE_API_URL || ''}${raw}`;
+                                }
+                              }}
                               style={{
                                 width: 42,
                                 height: 42,

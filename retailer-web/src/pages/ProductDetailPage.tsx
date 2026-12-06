@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, ShoppingCart, Zap, PackageCheck, ShieldCheck, Heart } from 'lucide-react';
-import { apiRequest, resolveImageUrl } from '../api/client';
+import { apiRequest } from '../api/client';
+import { SmartImage } from '../components/SmartImage';
 import { Product } from '../types';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -65,7 +66,7 @@ export function ProductDetailPage() {
   }
 
   const images = product.images?.length ? product.images : [{ url: '', publicId: '' }];
-  const activeUrl = resolveImageUrl(images[selectedImgIdx]?.url);
+  const activeRawUrl = images[selectedImgIdx]?.url;
   const moq = Math.max(1, product.minOrderQty || 1);
   const outOfStock = product.stock <= 0;
   const marginPct =
@@ -116,42 +117,43 @@ export function ProductDetailPage() {
               placeItems: 'center',
             }}
           >
-            {activeUrl ? (
-              <img
-                src={activeUrl}
-                alt={product.name}
-                style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-              />
-            ) : (
-              <span style={{ color: '#94a3b8', fontWeight: 700 }}>ANMOL MOBILE</span>
-            )}
+            <SmartImage
+              src={activeRawUrl}
+              alt={product.name}
+              widthHint={1080}
+              loading="eager"
+              fallbackFontSize={14}
+              style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            />
           </div>
 
           {images.length > 1 && (
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              {images.map((img, i) => {
-                const thumb = resolveImageUrl(img.url);
-                return (
-                  <button
-                    key={img.publicId || i}
-                    type="button"
-                    onClick={() => setSelectedImgIdx(i)}
-                    style={{
-                      width: 64,
-                      height: 64,
-                      borderRadius: 10,
-                      overflow: 'hidden',
-                      border: i === selectedImgIdx ? '2px solid #ff5722' : '1px solid #cbd5e1',
-                      background: '#fff',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {thumb && (
-                      <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                    )}
-                  </button>
-                );
-              })}
+              {images.map((img, i) => (
+                <button
+                  key={img.publicId || i}
+                  type="button"
+                  onClick={() => setSelectedImgIdx(i)}
+                  style={{
+                    width: 64,
+                    height: 64,
+                    borderRadius: 10,
+                    overflow: 'hidden',
+                    border: i === selectedImgIdx ? '2px solid #ff5722' : '1px solid #cbd5e1',
+                    background: '#fff',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <SmartImage
+                    src={img.url}
+                    alt=""
+                    widthHint={240}
+                    fallbackLabel="IMG"
+                    fallbackFontSize={10}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                </button>
+              ))}
             </div>
           )}
         </div>

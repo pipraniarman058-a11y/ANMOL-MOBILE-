@@ -1,9 +1,9 @@
 import React, { memo, useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Product } from '../types';
 import { COLORS } from '../theme/colors';
-import { resolveImageUrl } from '../api/client';
+import { SmartImage } from './SmartImage';
 import { useWishlist } from '../context/WishlistContext';
 
 interface Props {
@@ -25,7 +25,7 @@ export const ProductCard = memo(function ProductCard({
   const [adding, setAdding] = useState(false);
   const saved = isWishlisted(product._id);
 
-  const imageUri = resolveImageUrl(product.images?.[0]?.url, 480);
+  const rawImageUrl = product.images?.[0]?.url;
   const marginPct =
     product.mrp > product.wholesalePrice
       ? Math.round(((product.mrp - product.wholesalePrice) / product.mrp) * 100)
@@ -49,14 +49,13 @@ export const ProductCard = memo(function ProductCard({
       style={[styles.card, compact && styles.compactCard]}
     >
       <View style={styles.imageBox}>
-        {imageUri ? (
-          <Image source={{ uri: imageUri }} style={styles.image} resizeMode="cover" />
-        ) : (
-          <View style={styles.placeholderBox}>
-            <Ionicons name="phone-portrait-outline" size={34} color={COLORS.navy} />
-            <Text style={styles.placeholderBrand}>{product.brand}</Text>
-          </View>
-        )}
+        <SmartImage
+          src={rawImageUrl}
+          widthHint={480}
+          style={styles.image}
+          resizeMode="cover"
+          fallbackBrand={product.brand}
+        />
 
         {badgeText ? (
           <View style={[styles.discountBadge, { backgroundColor: COLORS.orange }]}>

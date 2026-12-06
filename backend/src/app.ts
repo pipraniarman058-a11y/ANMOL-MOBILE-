@@ -15,6 +15,7 @@ import orderRoutes from './routes/orderRoutes';
 import webhookRoutes from './routes/webhookRoutes';
 import adminRoutes from './routes/adminRoutes';
 import productRoutes from './routes/productRoutes';
+import mediaRoutes from './routes/mediaRoutes';
 
 export function createApp() {
   const app = express();
@@ -79,6 +80,7 @@ export function createApp() {
   app.use('/api/orders', orderRoutes);
   app.use('/api/webhooks', webhookRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/media', mediaRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

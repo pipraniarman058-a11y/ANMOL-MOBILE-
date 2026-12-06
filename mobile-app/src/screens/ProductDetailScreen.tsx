@@ -11,7 +11,8 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest, resolveImageUrl } from '../api/client';
+import { apiRequest } from '../api/client';
+import { SmartImage } from '../components/SmartImage';
 import { useCart } from '../context/CartContext';
 import { useSocket } from '../context/SocketContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -119,10 +120,13 @@ export function ProductDetailScreen({ route, navigation }: { route: any; navigat
             >
               {product.images.map((img, idx) => (
                 <View key={idx} style={{ width: SCREEN_WIDTH, height: 300, backgroundColor: COLORS.white }}>
-                  <Image
-                    source={{ uri: resolveImageUrl(img.url, 1080) }}
+                  <SmartImage
+                    src={img.url}
+                    widthHint={1080}
                     style={styles.heroImage}
                     resizeMode="contain"
+                    fallbackBrand={product.brand}
+                    iconSize={72}
                   />
                 </View>
               ))}

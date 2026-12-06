@@ -114,13 +114,24 @@ export async function clearTokens() {
   ]);
 }
 
-export function resolveImageUrl(url?: string, width = 600): string | undefined {
+export function resolveRawImageUrl(url?: string): string | undefined {
   if (!url) return undefined;
-  let fullUrl = url;
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    fullUrl = `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:')) {
+    return url;
   }
-  if (fullUrl.includes('res.cloudinary.com/') && fullUrl.includes('/upload/') && !fullUrl.includes('/upload/f_auto')) {
+  return `${API_BASE_URL}${url.startsWith('/') ? '' : '/'}${url}`;
+}
+
+export function resolveImageUrl(url?: string, width = 600): string | undefined {
+  const fullUrl = resolveRawImageUrl(url);
+  if (!fullUrl) return undefined;
+  if (
+    fullUrl.includes('res.cloudinary.com/') &&
+    fullUrl.includes('/upload/') &&
+    !fullUrl.includes('/upload/f_') &&
+    !fullUrl.includes('/upload/w_') &&
+    !fullUrl.includes('/upload/c_')
+  ) {
     return fullUrl.replace('/upload/', `/upload/f_auto,q_auto:good,w_${width},c_limit/`);
   }
   return fullUrl;

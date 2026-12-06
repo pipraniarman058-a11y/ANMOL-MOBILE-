@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, FileDown, MessageCircle } from 'lucide-react';
-import { apiRequest, resolveImageUrl, shareOrDownloadOrderPdf } from '../api/client';
+import { apiRequest, shareOrDownloadOrderPdf } from '../api/client';
+import { SmartImage } from '../components/SmartImage';
 import { useAuth } from '../context/AuthContext';
 import { Order } from '../types';
 import { formatCurrency } from '../utils/categoryVisuals';
@@ -148,9 +149,7 @@ export function OrderDetailPage() {
 
       <div className="card" style={{ padding: 20, display: 'grid', gap: 12 }}>
         <h2 style={{ fontSize: 16, fontWeight: 800, color: '#0b1f3a' }}>Items</h2>
-        {order.items.map((item, i) => {
-          const thumb = resolveImageUrl(item.imageUrl);
-          return (
+        {order.items.map((item, i) => (
             <div
               key={`${item.sku}-${i}`}
               style={{
@@ -170,13 +169,17 @@ export function OrderDetailPage() {
                   overflow: 'hidden',
                   display: 'grid',
                   placeItems: 'center',
+                  flexShrink: 0,
                 }}
               >
-                {thumb ? (
-                  <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  <span style={{ fontSize: 10, color: '#94a3b8' }}>IMG</span>
-                )}
+                <SmartImage
+                  src={item.imageUrl}
+                  alt={item.name}
+                  widthHint={200}
+                  fallbackLabel="IMG"
+                  fallbackFontSize={10}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 14, color: '#0b1f3a' }}>{item.name}</div>
@@ -186,8 +189,7 @@ export function OrderDetailPage() {
               </div>
               <strong style={{ color: '#0b1f3a' }}>{formatCurrency(item.lineSubtotal)}</strong>
             </div>
-          );
-        })}
+        ))}
 
         <div style={{ display: 'grid', gap: 6, marginTop: 4, fontSize: 13.5 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}>

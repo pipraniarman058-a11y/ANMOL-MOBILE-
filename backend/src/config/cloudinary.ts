@@ -1,8 +1,8 @@
 import { v2 as cloudinary } from 'cloudinary';
 import fs from 'fs/promises';
 import path from 'path';
-import crypto from 'crypto';
 import { env, isCloudinaryConfigured } from './env';
+import { Media } from '../models/Media';
 
 if (isCloudinaryConfigured) {
   cloudinary.config({
@@ -15,6 +15,25 @@ if (isCloudinaryConfigured) {
 export interface UploadedImage {
   url: string;
   publicId: string;
+}
+
+function inferContentType(originalName: string): string {
+  const ext = path.extname(originalName || '').toLowerCase();
+  switch (ext) {
+    case '.png':
+      return 'image/png';
+    case '.webp':
+      return 'image/webp';
+    case '.avif':
+      return 'image/avif';
+    case '.gif':
+      return 'image/gif';
+    case '.heic':
+    case '.heif':
+      return 'image/heic';
+    default:
+      return 'image/jpeg';
+  }
 }
 
 export async function uploadProductImage(
@@ -46,23 +65,28 @@ export async function uploadProductImage(
     });
   }
 
-  // Local fallback for dev environments without Cloudinary keys
-  const uploadsDir = path.resolve(process.cwd(), 'uploads');
-  await fs.mkdir(uploadsDir, { recursive: true });
-  const ext = path.extname(originalName).toLowerCase() || '.jpg';
-  const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext) ? ext : '.jpg';
-  const fileName = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${safeExt}`;
-  const filePath = path.join(uploadsDir, fileName);
-  await fs.writeFile(filePath, buffer);
+  // Persistent MongoDB storage when Cloudinary credentials are not set,
+  // so uploaded photos never vanish across Render restarts or deploys.
+  const media = await Media.create({
+    filename: path.basename(originalName || 'product.jpg'),
+    contentType: inferContentType(originalName),
+    size: buffer.length,
+    data: buffer,
+  });
 
   return {
-    url: `/uploads/${fileName}`,
-    publicId: `local:${fileName}`,
+    url: `/api/media/${media._id.toString()}`,
+    publicId: `media:${media._id.toString()}`,
   };
 }
 
 export async function deleteUploadedImage(publicId: string): Promise<void> {
   if (!publicId) return;
+  if (publicId.startsWith('media:')) {
+    const mediaId = publicId.replace('media:', '');
+    await Media.findByIdAndDelete(mediaId).catch(() => undefined);
+    return;
+  }
   if (publicId.startsWith('local:')) {
     const fileName = publicId.replace('local:', '');
     const filePath = path.resolve(process.cwd(), 'uploads', path.basename(fileName));

@@ -540,6 +540,12 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
     expect(latestUpdate.product.stock).toBe(42);
     expect(latestUpdate.product.images.length).toBe(1);
 
+    const uploadedUrl = latestUpdate.product.images[0].url as string;
+    expect(uploadedUrl).toMatch(/^\/api\/media\//);
+    const mediaFetch = await request(app).get(uploadedUrl);
+    expect(mediaFetch.status).toBe(200);
+    expect(mediaFetch.headers['content-type']).toContain('image/png');
+
     // Verify REST GET returns updated product for approved retailer
     const retailerGet = await request(app)
       .get('/api/products')
@@ -575,6 +581,9 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
 
     await new Promise((r) => setTimeout(r, 150));
     expect(deletedEvents.some((e) => e.productId === createdProductId)).toBe(true);
+
+    const deletedMedia = await request(app).get(uploadedUrl);
+    expect(deletedMedia.status).toBe(404);
 
     pendingSocket.disconnect();
     approvedSocket.disconnect();

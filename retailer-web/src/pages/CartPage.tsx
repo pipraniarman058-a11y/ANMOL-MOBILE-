@@ -2,7 +2,7 @@ import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingBag, Trash2, AlertCircle, ArrowRight } from 'lucide-react';
 import { useCart } from '../context/CartContext';
-import { resolveImageUrl } from '../api/client';
+import { SmartImage } from '../components/SmartImage';
 import { formatCurrency } from '../utils/categoryVisuals';
 
 export function CartPage() {
@@ -55,7 +55,6 @@ export function CartPage() {
         <div style={{ display: 'grid', gap: 12, gridColumn: 'span 1' }}>
           {cart.items.map((item) => {
             const p = item.product;
-            const img = resolveImageUrl(p.images?.[0]?.url);
             const moq = Math.max(1, p.minOrderQty || 1);
             return (
               <div
@@ -76,11 +75,14 @@ export function CartPage() {
                     placeItems: 'center',
                   }}
                 >
-                  {img ? (
-                    <img src={img} alt={p.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  ) : (
-                    <span style={{ fontSize: 11, color: '#94a3b8' }}>IMG</span>
-                  )}
+                  <SmartImage
+                    src={p.images?.[0]?.url}
+                    alt={p.name}
+                    widthHint={240}
+                    fallbackLabel="IMG"
+                    fallbackFontSize={11}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
                 </Link>
 
                 <div style={{ flex: '1 1 200px' }}>
