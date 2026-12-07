@@ -1,13 +1,16 @@
-import React, { useEffect, useState } from 'react';
-import { apiRequest } from '../api/client';
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiRequest, getAdminCache, setAdminCache } from '../api/client';
 import { Retailer } from '../types';
 
 export function RetailersPage() {
-  const [retailers, setRetailers] = useState<Retailer[]>([]);
+  const cached = getAdminCache<Retailer[]>('retailers_ALL');
+  const [retailers, setRetailers] = useState<Retailer[]>(cached || []);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [creditModal, setCreditModal] = useState<Retailer | null>(null);
   const [creditForm, setCreditForm] = useState({
     isEnabled: false,
@@ -18,35 +21,47 @@ export function RetailersPage() {
   });
   const [saving, setSaving] = useState(false);
 
-  async function loadRetailers() {
-    setLoading(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 280);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const loadRetailers = useCallback(async () => {
+    if (retailers.length === 0) setLoading(true);
     setError('');
     try {
       const qs = new URLSearchParams();
       if (statusFilter !== 'ALL') qs.set('status', statusFilter);
-      if (search.trim()) qs.set('search', search.trim());
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       const res = await apiRequest<{ retailers: Retailer[] }>(
         `/api/admin/retailers?${qs.toString()}`
       );
       setRetailers(res.retailers);
+      if (statusFilter === 'ALL' && !debouncedSearch) {
+        setAdminCache('retailers_ALL', res.retailers);
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load retailers');
+      if (retailers.length === 0) {
+        setError(err instanceof Error ? err.message : 'Failed to load retailers');
+      }
     } finally {
       setLoading(false);
     }
-  }
+  }, [statusFilter, debouncedSearch]);
 
   useEffect(() => {
-    loadRetailers();
-  }, [statusFilter]);
+    void loadRetailers();
+  }, [loadRetailers]);
 
   async function handleStatusChange(id: string, status: 'APPROVED' | 'REJECTED' | 'SUSPENDED') {
+    if (busyId) return;
     let rejectionReason: string | undefined;
     if (status === 'REJECTED' || status === 'SUSPENDED') {
       const reason = window.prompt(`Enter reason for ${status.toLowerCase()}:`);
       if (reason === null) return;
       rejectionReason = reason;
     }
+    setBusyId(id);
     try {
       await apiRequest(`/api/admin/retailers/${id}/status`, {
         method: 'PATCH',
@@ -55,6 +70,8 @@ export function RetailersPage() {
       await loadRetailers();
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setBusyId(null);
     }
   }
 

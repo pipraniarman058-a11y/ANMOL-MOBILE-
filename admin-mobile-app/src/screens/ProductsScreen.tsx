@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -13,21 +13,72 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import { io } from 'socket.io-client';
-import { API_BASE_URL, apiRequest, getAdminSession, resolveImageUrl } from '../api/client';
+import {
+  API_BASE_URL,
+  apiRequest,
+  getAdminSession,
+  getMemoryCache,
+  resolveImageUrl,
+  resolveRawImageUrl,
+  setMemoryCache,
+} from '../api/client';
 import { Category, Product } from '../types';
 import { COLORS } from '../theme/colors';
 
+function ProductThumb({ url }: { url?: string }) {
+  const optimized = resolveImageUrl(url, 480);
+  const raw = resolveRawImageUrl(url);
+  const [src, setSrc] = useState<string | undefined>(optimized);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setSrc(resolveImageUrl(url, 480));
+    setFailed(false);
+  }, [url]);
+
+  if (!src || failed) {
+    return (
+      <View style={styles.thumbPlaceholder}>
+        <Ionicons name="cube-outline" size={22} color={COLORS.navy} />
+      </View>
+    );
+  }
+
+  return (
+    <Image
+      source={{ uri: src }}
+      style={styles.thumb}
+      onError={() => {
+        if (raw && src !== raw) {
+          setSrc(raw);
+        } else {
+          setFailed(true);
+        }
+      }}
+    />
+  );
+}
+
+interface CachedCatalog {
+  products: Product[];
+  categories: Category[];
+}
+
 export function ProductsScreen() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const initialCache = getMemoryCache<CachedCatalog>('products_ALL');
+  const [products, setProducts] = useState<Product[]>(initialCache?.products ?? []);
+  const [categories, setCategories] = useState<Category[]>(initialCache?.categories ?? []);
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
+  const lastQueryRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
 
   const [modalOpen, setModalOpen] = useState(false);
   const [catModalOpen, setCatModalOpen] = useState(false);
@@ -51,26 +102,58 @@ export function ProductsScreen() {
   const [saving, setSaving] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
 
-  const loadAll = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const loadAll = useCallback(async (force = false) => {
+    const cacheKey = debouncedSearch || 'ALL';
+    const cached = !debouncedSearch ? getMemoryCache<CachedCatalog>('products_ALL') : null;
+    if (cached) {
+      setProducts(cached.products);
+      setCategories(cached.categories);
+      setLoading(false);
+    }
+    if (
+      !force &&
+      lastQueryRef.current.key === cacheKey &&
+      Date.now() - lastQueryRef.current.ts < 15_000
+    ) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
     try {
-      const qs = search.trim() ? `?search=${encodeURIComponent(search.trim())}` : '';
+      const qs = debouncedSearch ? `?search=${encodeURIComponent(debouncedSearch)}` : '';
       const [prodRes, catRes] = await Promise.all([
         apiRequest<{ products: Product[] }>(`/api/admin/products${qs}`),
         apiRequest<{ categories: Category[] }>('/api/admin/categories'),
       ]);
       setProducts(prodRes.products);
       setCategories(catRes.categories);
+      if (!debouncedSearch) {
+        setMemoryCache<CachedCatalog>('products_ALL', {
+          products: prodRes.products,
+          categories: catRes.categories,
+        });
+      }
+      lastQueryRef.current = { key: cacheKey, ts: Date.now() };
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load products');
+      if (!cached) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load products');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [search]);
+  }, [debouncedSearch]);
 
   useFocusEffect(
     useCallback(() => {
-      loadAll();
+      loadAll(false);
     }, [loadAll])
   );
 
@@ -79,7 +162,8 @@ export function ProductsScreen() {
     let active = true;
     let socketInstance: ReturnType<typeof io> | null = null;
 
-    getAdminSession().then(({ accessToken }) => {
+    getAdminSession().then((session) => {
+      const accessToken = session?.accessToken;
       if (!active || !accessToken) return;
       socketInstance = io(API_BASE_URL, {
         auth: { token: accessToken },
@@ -256,7 +340,7 @@ export function ProductsScreen() {
       }
 
       setModalOpen(false);
-      await loadAll();
+      await loadAll(true);
     } catch (err) {
       Alert.alert(
         'Upload / Save Notice',
@@ -276,7 +360,7 @@ export function ProductsScreen() {
         method: 'PUT',
         body: JSON.stringify({ isActive: !p.isActive }),
       });
-      await loadAll();
+      await loadAll(true);
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Unable to update status');
     }
@@ -292,7 +376,7 @@ export function ProductsScreen() {
           try {
             await apiRequest(`/api/admin/products/${p._id}`, { method: 'DELETE' });
             setModalOpen(false);
-            await loadAll();
+            await loadAll(true);
           } catch (err) {
             Alert.alert('Error', err instanceof Error ? err.message : 'Delete failed');
           }
@@ -314,6 +398,7 @@ export function ProductsScreen() {
             try {
               await apiRequest('/api/admin/products?confirm=ALL', { method: 'DELETE' });
               setProducts([]);
+              setMemoryCache<CachedCatalog>('products_ALL', { products: [], categories });
             } catch (err) {
               Alert.alert('Error', err instanceof Error ? err.message : 'Failed to clear products');
             }
@@ -360,7 +445,7 @@ export function ProductsScreen() {
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={setSearch}
-          onSubmitEditing={loadAll}
+          onSubmitEditing={() => loadAll(true)}
         />
       </View>
 
@@ -372,12 +457,16 @@ export function ProductsScreen() {
         <FlatList
           data={products}
           keyExtractor={(item) => item._id}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadAll();
+                loadAll(true);
               }}
             />
           }
@@ -389,17 +478,10 @@ export function ProductsScreen() {
           }
           renderItem={({ item }) => {
             const cat = typeof item.category === 'object' ? item.category.name : '';
-            const thumb = resolveImageUrl(item.images?.[0]?.url);
             return (
               <View style={[styles.card, !item.isActive && { opacity: 0.65 }]}>
                 <TouchableOpacity style={{ flexDirection: 'row', gap: 10 }} onPress={() => openEdit(item)}>
-                  {thumb ? (
-                    <Image source={{ uri: thumb }} style={styles.thumb} />
-                  ) : (
-                    <View style={styles.thumbPlaceholder}>
-                      <Ionicons name="cube-outline" size={22} color={COLORS.navy} />
-                    </View>
-                  )}
+                  <ProductThumb url={item.images?.[0]?.url} />
                   <View style={{ flex: 1 }}>
                     <View style={styles.rowBetween}>
                       <Text style={styles.name} numberOfLines={2}>
@@ -668,7 +750,7 @@ export function ProductsScreen() {
                     }
                     setEditingCat(null);
                     setCatNameInput('');
-                    await loadAll();
+                    await loadAll(true);
                   } catch (err) {
                     Alert.alert('Category Error', err instanceof Error ? err.message : 'Failed');
                   }
@@ -705,7 +787,7 @@ export function ProductsScreen() {
                       onPress={async () => {
                         try {
                           await apiRequest(`/api/admin/categories/${c._id}`, { method: 'DELETE' });
-                          await loadAll();
+                          await loadAll(true);
                         } catch (err) {
                           Alert.alert('Cannot Delete', err instanceof Error ? err.message : 'Error');
                         }

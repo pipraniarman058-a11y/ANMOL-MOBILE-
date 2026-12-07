@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { apiRequest } from '../api/client';
+import { apiRequest, getAdminCache, setAdminCache } from '../api/client';
 import { Order } from '../types';
 
 interface DashboardData {
@@ -30,29 +30,35 @@ interface DashboardData {
 }
 
 export function DashboardPage() {
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cached = getAdminCache<DashboardData>('dashboard');
+  const [data, setData] = useState<DashboardData | null>(cached);
+  const [loading, setLoading] = useState(!cached);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
 
-  async function loadDashboard() {
-    setLoading(true);
+  const loadDashboard = useCallback(async (manual = false) => {
+    if (manual) setRefreshing(true);
     setError('');
     try {
       const res = await apiRequest<DashboardData>('/api/admin/dashboard');
       setData(res);
+      setAdminCache('dashboard', res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard');
+      if (!data) {
+        setError(err instanceof Error ? err.message : 'Failed to load dashboard');
+      }
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
-  }
+  }, [data]);
 
   useEffect(() => {
-    loadDashboard();
+    void loadDashboard(false);
   }, []);
 
-  if (loading) return <div className="card">Loading wholesale dashboard...</div>;
-  if (error) return <div className="alert alert-error">{error}</div>;
+  if (loading && !data) return <div className="card">Loading wholesale dashboard...</div>;
+  if (error && !data) return <div className="alert alert-error">{error}</div>;
   if (!data) return null;
 
   const { kpis } = data;
@@ -66,8 +72,8 @@ export function DashboardPage() {
             Real-time overview of ANMOL MOBILE retailers, orders, inventory, and udhaar credit
           </p>
         </div>
-        <button className="btn btn-outline" onClick={loadDashboard}>
-          Refresh Data
+        <button className="btn btn-outline" onClick={() => loadDashboard(true)} disabled={refreshing}>
+          {refreshing ? 'Refreshing...' : 'Refresh Data'}
         </button>
       </div>
 

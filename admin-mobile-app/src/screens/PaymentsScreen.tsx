@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,28 +11,48 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
+import { apiRequest, getMemoryCache, setMemoryCache } from '../api/client';
 import { PaymentRecord, Retailer } from '../types';
 import { COLORS } from '../theme/colors';
 
+interface CachedPayments {
+  payments: PaymentRecord[];
+  retailers: Retailer[];
+}
+
 export function PaymentsScreen() {
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [retailers, setRetailers] = useState<Retailer[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = getMemoryCache<CachedPayments>('payments_data');
+  const [payments, setPayments] = useState<PaymentRecord[]>(initialCache?.payments ?? []);
+  const [retailers, setRetailers] = useState<Retailer[]>(initialCache?.retailers ?? []);
+  const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
-  const [retailerId, setRetailerId] = useState('');
+  const [retailerId, setRetailerId] = useState(initialCache?.retailers?.[0]?._id ?? '');
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER'>('CASH');
   const [type, setType] = useState<'UDHAAR_REPAYMENT' | 'ORDER_PAYMENT'>('UDHAAR_REPAYMENT');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const retailerIdRef = useRef(retailerId);
+  retailerIdRef.current = retailerId;
+  const lastFetchedRef = useRef(0);
 
-  const loadAll = useCallback(async () => {
+  const loadAll = useCallback(async (force = false) => {
+    const cached = getMemoryCache<CachedPayments>('payments_data');
+    if (cached) {
+      setPayments(cached.payments);
+      setRetailers(cached.retailers);
+      setLoading(false);
+    }
+    if (!force && cached && Date.now() - lastFetchedRef.current < 15_000) {
+      setRefreshing(false);
+      return;
+    }
     try {
       const [payRes, retRes] = await Promise.all([
         apiRequest<{ payments: PaymentRecord[] }>('/api/admin/payments'),
@@ -40,20 +60,27 @@ export function PaymentsScreen() {
       ]);
       setPayments(payRes.payments);
       setRetailers(retRes.retailers);
-      if (!retailerId && retRes.retailers[0]) {
+      setMemoryCache<CachedPayments>('payments_data', {
+        payments: payRes.payments,
+        retailers: retRes.retailers,
+      });
+      lastFetchedRef.current = Date.now();
+      if (!retailerIdRef.current && retRes.retailers[0]) {
         setRetailerId(retRes.retailers[0]._id);
       }
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load payments');
+      if (!cached) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load payments');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [retailerId]);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      loadAll();
+      loadAll(false);
     }, [loadAll])
   );
 
@@ -78,7 +105,7 @@ export function PaymentsScreen() {
       setAmount('');
       setNotes('');
       Alert.alert('Receipt Issued', `Payment receipt ${res.payment.receiptNumber} recorded.`);
-      await loadAll();
+      await loadAll(true);
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to record payment');
     } finally {
@@ -108,12 +135,16 @@ export function PaymentsScreen() {
         <FlatList
           data={payments}
           keyExtractor={(item) => item._id}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadAll();
+                loadAll(true);
               }}
             />
           }

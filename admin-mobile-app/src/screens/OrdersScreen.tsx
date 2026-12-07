@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,9 +12,10 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { apiRequest } from '../api/client';
+import { apiRequest, getMemoryCache, setMemoryCache } from '../api/client';
 import { Order } from '../types';
 import { COLORS } from '../theme/colors';
 
@@ -28,36 +29,75 @@ const STATUS_LIST: Array<Order['orderStatus']> = [
 ];
 
 export function OrdersScreen() {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const initialCache = getMemoryCache<Order[]>('orders_ALL');
+  const [orders, setOrders] = useState<Order[]>(initialCache ?? []);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const lastQueryRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
   const [selected, setSelected] = useState<Order | null>(null);
   const [note, setNote] = useState('');
 
-  const loadOrders = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const loadOrders = useCallback(async (force = false) => {
+    const cacheKey = `orders_${statusFilter}_${debouncedSearch || 'NONE'}`;
+    const cached = !debouncedSearch
+      ? getMemoryCache<Order[]>(`orders_${statusFilter}`)
+      : null;
+
+    if (cached) {
+      setOrders(cached);
+      setLoading(false);
+    }
+
+    if (
+      !force &&
+      lastQueryRef.current.key === cacheKey &&
+      Date.now() - lastQueryRef.current.ts < 15_000
+    ) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
     try {
       const qs = new URLSearchParams();
       if (statusFilter !== 'ALL') qs.set('status', statusFilter);
-      if (search.trim()) qs.set('search', search.trim());
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       const res = await apiRequest<{ orders: Order[] }>(`/api/admin/orders?${qs.toString()}`);
       setOrders(res.orders);
+      if (!debouncedSearch) {
+        setMemoryCache(`orders_${statusFilter}`, res.orders);
+      }
+      lastQueryRef.current = { key: cacheKey, ts: Date.now() };
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load orders');
+      if (!cached) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load orders');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [statusFilter, search]);
+  }, [statusFilter, debouncedSearch]);
 
   useFocusEffect(
     useCallback(() => {
-      loadOrders();
+      loadOrders(false);
     }, [loadOrders])
   );
 
   async function changeStatus(orderId: string, status: Order['orderStatus']) {
+    if (updating) return;
+    setUpdating(true);
     try {
       await apiRequest(`/api/admin/orders/${orderId}/status`, {
         method: 'PATCH',
@@ -65,9 +105,11 @@ export function OrdersScreen() {
       });
       setSelected(null);
       setNote('');
-      await loadOrders();
+      await loadOrders(true);
     } catch (err) {
       Alert.alert('Transition Error', err instanceof Error ? err.message : 'Cannot update status');
+    } finally {
+      setUpdating(false);
     }
   }
 
@@ -81,7 +123,7 @@ export function OrdersScreen() {
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={setSearch}
-          onSubmitEditing={loadOrders}
+          onSubmitEditing={() => loadOrders(true)}
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 10 }}>
           {['ALL', ...STATUS_LIST].map((s) => (
@@ -104,12 +146,16 @@ export function OrdersScreen() {
         <FlatList
           data={orders}
           keyExtractor={(item) => item._id}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadOrders();
+                loadOrders(true);
               }}
             />
           }
@@ -190,13 +236,13 @@ export function OrdersScreen() {
                   {STATUS_LIST.map((st) => (
                     <TouchableOpacity
                       key={st}
-                      disabled={selected.orderStatus === st}
+                      disabled={updating || selected.orderStatus === st}
                       style={[
                         styles.stBtn,
                         {
                           backgroundColor:
                             st === 'CANCELLED' ? COLORS.danger : COLORS.navy,
-                          opacity: selected.orderStatus === st ? 0.4 : 1,
+                          opacity: updating || selected.orderStatus === st ? 0.4 : 1,
                         },
                       ]}
                       onPress={() => changeStatus(selected._id, st)}

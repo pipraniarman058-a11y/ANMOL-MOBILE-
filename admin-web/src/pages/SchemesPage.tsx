@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Plus, Trash2, Edit2 } from 'lucide-react';
-import { apiRequest } from '../api/client';
+import { apiRequest, getAdminCache, setAdminCache } from '../api/client';
 import { Category } from '../types';
 
 interface AdminScheme {
@@ -31,16 +31,18 @@ const emptyScheme = {
 };
 
 export function SchemesPage() {
-  const [schemes, setSchemes] = useState<AdminScheme[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const cachedSchemes = getAdminCache<AdminScheme[]>('schemes');
+  const cachedCats = getAdminCache<Category[]>('categories');
+  const [schemes, setSchemes] = useState<AdminScheme[]>(cachedSchemes || []);
+  const [categories, setCategories] = useState<Category[]>(cachedCats || []);
+  const [loading, setLoading] = useState(!cachedSchemes);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminScheme | null>(null);
   const [form, setForm] = useState(emptyScheme);
   const [saving, setSaving] = useState(false);
 
   async function loadAll() {
-    setLoading(true);
+    if (schemes.length === 0) setLoading(true);
     try {
       const [schRes, catRes] = await Promise.all([
         apiRequest<{ schemes: AdminScheme[] }>('/api/admin/schemes'),
@@ -48,8 +50,12 @@ export function SchemesPage() {
       ]);
       setSchemes(schRes.schemes);
       setCategories(catRes.categories);
+      setAdminCache('schemes', schRes.schemes);
+      setAdminCache('categories', catRes.categories);
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load schemes');
+      if (schemes.length === 0) {
+        alert(err instanceof Error ? err.message : 'Failed to load schemes');
+      }
     } finally {
       setLoading(false);
     }

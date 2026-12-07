@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { apiRequest } from '../api/client';
+import { apiRequest, getAdminCache, setAdminCache } from '../api/client';
 
 interface ReportsData {
   salesByStatus: Array<{ _id: string; count: number; amount: number }>;
@@ -22,17 +22,23 @@ interface ReportsData {
 }
 
 export function ReportsPage() {
-  const [data, setData] = useState<ReportsData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const cached = getAdminCache<ReportsData>('reports');
+  const [data, setData] = useState<ReportsData | null>(cached);
+  const [loading, setLoading] = useState(!cached);
 
   useEffect(() => {
     apiRequest<ReportsData>('/api/admin/reports')
-      .then(setData)
-      .catch((err) => alert(err instanceof Error ? err.message : 'Failed to load reports'))
+      .then((res) => {
+        setData(res);
+        setAdminCache('reports', res);
+      })
+      .catch((err) => {
+        if (!cached) alert(err instanceof Error ? err.message : 'Failed to load reports');
+      })
       .finally(() => setLoading(false));
   }, []);
 
-  if (loading) return <div className="card">Loading wholesale analytics...</div>;
+  if (loading && !data) return <div className="card">Loading wholesale analytics...</div>;
   if (!data) return null;
 
   return (

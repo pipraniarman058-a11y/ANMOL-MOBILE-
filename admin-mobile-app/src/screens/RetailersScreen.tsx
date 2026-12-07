@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,20 +12,25 @@ import {
   ActivityIndicator,
   Alert,
   ScrollView,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
-import { apiRequest } from '../api/client';
+import { apiRequest, getMemoryCache, setMemoryCache } from '../api/client';
 import { Retailer } from '../types';
 import { COLORS } from '../theme/colors';
 
 const STATUS_TABS = ['ALL', 'PENDING', 'APPROVED', 'REJECTED', 'SUSPENDED'];
 
 export function RetailersScreen() {
-  const [retailers, setRetailers] = useState<Retailer[]>([]);
+  const initialCache = getMemoryCache<Retailer[]>('retailers_ALL');
+  const [retailers, setRetailers] = useState<Retailer[]>(initialCache ?? []);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const lastQueryRef = useRef<{ key: string; ts: number }>({ key: '', ts: 0 });
 
   const [rejectTarget, setRejectTarget] = useState<{ id: string; status: 'REJECTED' | 'SUSPENDED' } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -36,38 +41,75 @@ export function RetailersScreen() {
   const [creditDueDate, setCreditDueDate] = useState('');
   const [saving, setSaving] = useState(false);
 
-  const loadRetailers = useCallback(async () => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const loadRetailers = useCallback(async (force = false) => {
+    const cacheKey = `retailers_${statusFilter}_${debouncedSearch || 'NONE'}`;
+    const cached = !debouncedSearch
+      ? getMemoryCache<Retailer[]>(`retailers_${statusFilter}`)
+      : null;
+
+    if (cached) {
+      setRetailers(cached);
+      setLoading(false);
+    }
+
+    if (
+      !force &&
+      lastQueryRef.current.key === cacheKey &&
+      Date.now() - lastQueryRef.current.ts < 15_000
+    ) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
     try {
       const qs = new URLSearchParams();
       if (statusFilter !== 'ALL') qs.set('status', statusFilter);
-      if (search.trim()) qs.set('search', search.trim());
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       const res = await apiRequest<{ retailers: Retailer[] }>(
         `/api/admin/retailers?${qs.toString()}`
       );
       setRetailers(res.retailers);
+      if (!debouncedSearch) {
+        setMemoryCache(`retailers_${statusFilter}`, res.retailers);
+      }
+      lastQueryRef.current = { key: cacheKey, ts: Date.now() };
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load retailers');
+      if (!cached) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load retailers');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [statusFilter, search]);
+  }, [statusFilter, debouncedSearch]);
 
   useFocusEffect(
     useCallback(() => {
-      loadRetailers();
+      loadRetailers(false);
     }, [loadRetailers])
   );
 
   async function updateStatus(id: string, status: Retailer['status'], rejectionReason?: string) {
+    if (busyId) return;
+    setBusyId(id);
     try {
       await apiRequest(`/api/admin/retailers/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status, rejectionReason }),
       });
-      await loadRetailers();
+      await loadRetailers(true);
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Update failed');
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -91,7 +133,7 @@ export function RetailersScreen() {
         }),
       });
       setCreditRetailer(null);
-      await loadRetailers();
+      await loadRetailers(true);
     } catch (err) {
       Alert.alert('Error', err instanceof Error ? err.message : 'Failed to update credit');
     } finally {
@@ -109,7 +151,7 @@ export function RetailersScreen() {
           placeholderTextColor="#94A3B8"
           value={search}
           onChangeText={setSearch}
-          onSubmitEditing={loadRetailers}
+          onSubmitEditing={() => loadRetailers(true)}
         />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 10 }}>
           {STATUS_TABS.map((s) => (
@@ -132,12 +174,16 @@ export function RetailersScreen() {
         <FlatList
           data={retailers}
           keyExtractor={(item) => item._id}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadRetailers();
+                loadRetailers(true);
               }}
             />
           }
@@ -198,15 +244,25 @@ export function RetailersScreen() {
               <View style={styles.actionsRow}>
                 {item.status !== 'APPROVED' && (
                   <TouchableOpacity
-                    style={[styles.btn, { backgroundColor: COLORS.orange }]}
+                    disabled={busyId === item._id}
+                    style={[
+                      styles.btn,
+                      { backgroundColor: COLORS.orange, opacity: busyId === item._id ? 0.6 : 1 },
+                    ]}
                     onPress={() => updateStatus(item._id, 'APPROVED')}
                   >
-                    <Text style={styles.btnText}>Approve</Text>
+                    <Text style={styles.btnText}>
+                      {busyId === item._id ? 'Updating...' : 'Approve'}
+                    </Text>
                   </TouchableOpacity>
                 )}
                 {item.status === 'PENDING' && (
                   <TouchableOpacity
-                    style={[styles.btn, { backgroundColor: COLORS.danger }]}
+                    disabled={busyId === item._id}
+                    style={[
+                      styles.btn,
+                      { backgroundColor: COLORS.danger, opacity: busyId === item._id ? 0.6 : 1 },
+                    ]}
                     onPress={() => {
                       setRejectTarget({ id: item._id, status: 'REJECTED' });
                       setRejectReason('');
@@ -218,13 +274,18 @@ export function RetailersScreen() {
                 {item.status === 'APPROVED' && (
                   <>
                     <TouchableOpacity
+                      disabled={busyId === item._id}
                       style={[styles.btn, { backgroundColor: COLORS.navy }]}
                       onPress={() => openCredit(item)}
                     >
                       <Text style={styles.btnText}>Credit / Udhaar</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.btn, { backgroundColor: '#64748B' }]}
+                      disabled={busyId === item._id}
+                      style={[
+                        styles.btn,
+                        { backgroundColor: '#64748B', opacity: busyId === item._id ? 0.6 : 1 },
+                      ]}
                       onPress={() => {
                         setRejectTarget({ id: item._id, status: 'SUSPENDED' });
                         setRejectReason('');

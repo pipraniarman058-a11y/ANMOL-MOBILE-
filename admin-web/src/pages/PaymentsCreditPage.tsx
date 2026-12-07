@@ -1,13 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { apiRequest } from '../api/client';
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiRequest, getAdminCache, setAdminCache } from '../api/client';
 import { PaymentRecord, Retailer, Order } from '../types';
 
 export function PaymentsCreditPage() {
-  const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [retailers, setRetailers] = useState<Retailer[]>([]);
-  const [orders, setOrders] = useState<Order[]>([]);
+  const cachedPayments = getAdminCache<{ payments: PaymentRecord[]; retailers: Retailer[]; orders: Order[] }>('payments_ALL');
+  const [payments, setPayments] = useState<PaymentRecord[]>(cachedPayments?.payments || []);
+  const [retailers, setRetailers] = useState<Retailer[]>(cachedPayments?.retailers || []);
+  const [orders, setOrders] = useState<Order[]>(cachedPayments?.orders || []);
   const [methodFilter, setMethodFilter] = useState('ALL');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedPayments);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState({
     retailerId: '',
@@ -19,8 +20,8 @@ export function PaymentsCreditPage() {
   });
   const [saving, setSaving] = useState(false);
 
-  async function loadAll() {
-    setLoading(true);
+  const loadAll = useCallback(async () => {
+    if (payments.length === 0 && retailers.length === 0) setLoading(true);
     try {
       const qs = methodFilter !== 'ALL' ? `?method=${methodFilter}` : '';
       const [payRes, retRes, ordRes] = await Promise.all([
@@ -31,19 +32,28 @@ export function PaymentsCreditPage() {
       setPayments(payRes.payments);
       setRetailers(retRes.retailers);
       setOrders(ordRes.orders);
+      if (methodFilter === 'ALL') {
+        setAdminCache('payments_ALL', {
+          payments: payRes.payments,
+          retailers: retRes.retailers,
+          orders: ordRes.orders,
+        });
+      }
       if (!form.retailerId && retRes.retailers[0]) {
         setForm((f) => ({ ...f, retailerId: retRes.retailers[0]._id }));
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load payments');
+      if (!cachedPayments) {
+        alert(err instanceof Error ? err.message : 'Failed to load payments');
+      }
     } finally {
       setLoading(false);
     }
-  }
+  }, [methodFilter]);
 
   useEffect(() => {
-    loadAll();
-  }, [methodFilter]);
+    void loadAll();
+  }, [loadAll]);
 
   async function recordPayment(e: React.FormEvent) {
     e.preventDefault();

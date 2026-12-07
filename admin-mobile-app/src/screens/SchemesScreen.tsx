@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,10 +12,11 @@ import {
   RefreshControl,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
+import { apiRequest, getMemoryCache, setMemoryCache } from '../api/client';
 import { COLORS } from '../theme/colors';
 
 interface AdminScheme {
@@ -32,8 +33,9 @@ interface AdminScheme {
 }
 
 export function SchemesScreen() {
-  const [schemes, setSchemes] = useState<AdminScheme[]>([]);
-  const [loading, setLoading] = useState(true);
+  const initialCache = getMemoryCache<AdminScheme[]>('schemes_list');
+  const [schemes, setSchemes] = useState<AdminScheme[]>(initialCache ?? []);
+  const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminScheme | null>(null);
@@ -49,13 +51,27 @@ export function SchemesScreen() {
     isActive: true,
   });
   const [saving, setSaving] = useState(false);
+  const lastFetchedRef = useRef(0);
 
-  const loadSchemes = useCallback(async () => {
+  const loadSchemes = useCallback(async (force = false) => {
+    const cached = getMemoryCache<AdminScheme[]>('schemes_list');
+    if (cached) {
+      setSchemes(cached);
+      setLoading(false);
+    }
+    if (!force && cached && Date.now() - lastFetchedRef.current < 15_000) {
+      setRefreshing(false);
+      return;
+    }
     try {
       const res = await apiRequest<{ schemes: AdminScheme[] }>('/api/admin/schemes');
       setSchemes(res.schemes);
+      setMemoryCache('schemes_list', res.schemes);
+      lastFetchedRef.current = Date.now();
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load schemes');
+      if (!cached) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load schemes');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -64,7 +80,7 @@ export function SchemesScreen() {
 
   useFocusEffect(
     useCallback(() => {
-      loadSchemes();
+      loadSchemes(false);
     }, [loadSchemes])
   );
 
@@ -125,7 +141,7 @@ export function SchemesScreen() {
         });
       }
       setModalOpen(false);
-      await loadSchemes();
+      await loadSchemes(true);
     } catch (err) {
       Alert.alert('Save Error', err instanceof Error ? err.message : 'Unable to save scheme');
     } finally {
@@ -140,8 +156,12 @@ export function SchemesScreen() {
         text: 'Delete',
         style: 'destructive',
         onPress: async () => {
-          await apiRequest(`/api/admin/schemes/${s._id}`, { method: 'DELETE' });
-          await loadSchemes();
+          try {
+            await apiRequest(`/api/admin/schemes/${s._id}`, { method: 'DELETE' });
+            await loadSchemes(true);
+          } catch (err) {
+            Alert.alert('Delete Error', err instanceof Error ? err.message : 'Unable to delete scheme');
+          }
         },
       },
     ]);
@@ -165,12 +185,16 @@ export function SchemesScreen() {
         <FlatList
           data={schemes}
           keyExtractor={(item) => item._id}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                loadSchemes();
+                loadSchemes(true);
               }}
             />
           }

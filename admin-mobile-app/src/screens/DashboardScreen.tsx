@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,7 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import { apiRequest } from '../api/client';
+import { apiRequest, getMemoryCache, setMemoryCache } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../theme/colors';
 import { Order } from '../types';
@@ -37,16 +37,31 @@ interface DashboardData {
 
 export function DashboardScreen({ navigation }: { navigation: any }) {
   const { admin, logout } = useAuth();
-  const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const initialCache = getMemoryCache<DashboardData>('dashboard');
+  const [data, setData] = useState<DashboardData | null>(initialCache);
+  const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
+  const lastFetchedRef = useRef(0);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (force = false) => {
+    const cached = getMemoryCache<DashboardData>('dashboard');
+    if (cached) {
+      setData(cached);
+      setLoading(false);
+    }
+    if (!force && cached && Date.now() - lastFetchedRef.current < 15_000) {
+      setRefreshing(false);
+      return;
+    }
     try {
       const res = await apiRequest<DashboardData>('/api/admin/dashboard');
       setData(res);
+      setMemoryCache('dashboard', res);
+      lastFetchedRef.current = Date.now();
     } catch (err) {
-      Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load dashboard');
+      if (!cached) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Failed to load dashboard');
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -55,7 +70,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
 
   useFocusEffect(
     useCallback(() => {
-      load();
+      load(false);
     }, [load])
   );
 
@@ -82,7 +97,7 @@ export function DashboardScreen({ navigation }: { navigation: any }) {
               refreshing={refreshing}
               onRefresh={() => {
                 setRefreshing(true);
-                load();
+                load(true);
               }}
             />
           }

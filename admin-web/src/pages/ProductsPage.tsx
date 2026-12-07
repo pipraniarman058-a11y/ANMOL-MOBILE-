@@ -1,7 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Plus, Upload, Trash2, Edit2 } from 'lucide-react';
 import { io } from 'socket.io-client';
-import { apiRequest, getStoredTokens, resolveImageUrl } from '../api/client';
+import {
+  apiRequest,
+  getAdminCache,
+  getStoredTokens,
+  resolveImageUrl,
+  resolveRawImageUrl,
+  setAdminCache,
+} from '../api/client';
 import { Category, Product } from '../types';
 
 const emptyProductForm = {
@@ -20,11 +27,14 @@ const emptyProductForm = {
 };
 
 export function ProductsPage() {
-  const [products, setProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
+  const cachedProducts = getAdminCache<Product[]>('products_ALL');
+  const cachedCategories = getAdminCache<Category[]>('categories');
+  const [products, setProducts] = useState<Product[]>(cachedProducts || []);
+  const [categories, setCategories] = useState<Category[]>(cachedCategories || []);
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [catFilter, setCatFilter] = useState('ALL');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedProducts);
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -34,12 +44,17 @@ export function ProductsPage() {
   const [saving, setSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<string>('');
 
-  async function loadAll() {
-    setLoading(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 280);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const loadAll = useCallback(async () => {
+    if (products.length === 0) setLoading(true);
     try {
       const qs = new URLSearchParams();
       if (catFilter !== 'ALL') qs.set('category', catFilter);
-      if (search.trim()) qs.set('search', search.trim());
+      if (debouncedSearch) qs.set('search', debouncedSearch);
 
       const [prodRes, catRes] = await Promise.all([
         apiRequest<{ products: Product[] }>(`/api/admin/products?${qs.toString()}`),
@@ -47,16 +62,22 @@ export function ProductsPage() {
       ]);
       setProducts(prodRes.products);
       setCategories(catRes.categories);
+      if (catFilter === 'ALL' && !debouncedSearch) {
+        setAdminCache('products_ALL', prodRes.products);
+        setAdminCache('categories', catRes.categories);
+      }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load catalog');
+      if (products.length === 0) {
+        alert(err instanceof Error ? err.message : 'Failed to load catalog');
+      }
     } finally {
       setLoading(false);
     }
-  }
+  }, [catFilter, debouncedSearch]);
 
   useEffect(() => {
-    loadAll();
-  }, [catFilter]);
+    void loadAll();
+  }, [loadAll]);
 
   useEffect(() => {
     const { accessToken } = getStoredTokens();
@@ -328,8 +349,10 @@ export function ProductsPage() {
                                 const img = e.currentTarget;
                                 if (!img.dataset.retried) {
                                   img.dataset.retried = '1';
-                                  const raw = p.images[0].url;
-                                  img.src = raw.startsWith('http') ? raw : `${import.meta.env.VITE_API_URL || ''}${raw}`;
+                                  const fallback = resolveRawImageUrl(p.images[0].url);
+                                  if (fallback) img.src = fallback;
+                                } else {
+                                  img.style.display = 'none';
                                 }
                               }}
                               style={{

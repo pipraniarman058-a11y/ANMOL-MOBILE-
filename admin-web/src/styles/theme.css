@@ -493,14 +493,24 @@ tr:hover td {
 }
 
 @media (max-width: 900px) {
+  .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 19, 38, 0.48);
+    z-index: 39;
+    backdrop-filter: blur(2px);
+  }
+
   .sidebar {
     position: fixed;
-    left: -270px;
-    transition: left 0.22s ease;
+    left: 0;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease;
+    will-change: transform;
   }
 
   .sidebar.open {
-    left: 0;
+    transform: translateX(0);
   }
 
   .mobile-menu-btn {

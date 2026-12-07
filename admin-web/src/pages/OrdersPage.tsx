@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { apiRequest, downloadAdminOrderPdf } from '../api/client';
+import React, { useCallback, useEffect, useState } from 'react';
+import { apiRequest, downloadAdminOrderPdf, getAdminCache, setAdminCache } from '../api/client';
 import { Order } from '../types';
 
 const STATUS_OPTIONS = [
@@ -12,35 +12,50 @@ const STATUS_OPTIONS = [
 ] as const;
 
 export function OrdersPage() {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const cachedOrders = getAdminCache<Order[]>('orders_ALL');
+  const [orders, setOrders] = useState<Order[]>(cachedOrders || []);
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [paymentFilter, setPaymentFilter] = useState('ALL');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [loading, setLoading] = useState(!cachedOrders);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
 
-  async function loadOrders() {
-    setLoading(true);
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedSearch(search.trim()), 280);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  const loadOrders = useCallback(async () => {
+    if (orders.length === 0) setLoading(true);
     try {
       const qs = new URLSearchParams();
       if (statusFilter !== 'ALL') qs.set('status', statusFilter);
       if (paymentFilter !== 'ALL') qs.set('paymentMethod', paymentFilter);
-      if (search.trim()) qs.set('search', search.trim());
+      if (debouncedSearch) qs.set('search', debouncedSearch);
       const res = await apiRequest<{ orders: Order[] }>(`/api/admin/orders?${qs.toString()}`);
       setOrders(res.orders);
+      if (statusFilter === 'ALL' && paymentFilter === 'ALL' && !debouncedSearch) {
+        setAdminCache('orders_ALL', res.orders);
+      }
     } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to load orders');
+      if (orders.length === 0) {
+        alert(err instanceof Error ? err.message : 'Failed to load orders');
+      }
     } finally {
       setLoading(false);
     }
-  }
+  }, [statusFilter, paymentFilter, debouncedSearch]);
 
   useEffect(() => {
-    loadOrders();
-  }, [statusFilter, paymentFilter]);
+    void loadOrders();
+  }, [loadOrders]);
 
   async function updateStatus(orderId: string, status: Order['orderStatus']) {
+    if (updatingStatus) return;
     const note = window.prompt(`Optional note for updating status to ${status}:`, '') || undefined;
+    setUpdatingStatus(true);
     try {
       await apiRequest(`/api/admin/orders/${orderId}/status`, {
         method: 'PATCH',
@@ -50,6 +65,8 @@ export function OrdersPage() {
       setSelectedOrder(null);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to update status');
+    } finally {
+      setUpdatingStatus(false);
     }
   }
 
