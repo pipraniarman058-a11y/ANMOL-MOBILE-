@@ -10,6 +10,7 @@ export interface IScheme extends Document {
   rewardTitle: string;
   rewardDescription: string;
   applicableCategory?: Types.ObjectId | null;
+  applicableProducts: Types.ObjectId[];
   isActive: boolean;
   createdBy?: Types.ObjectId;
   createdAt: Date;
@@ -68,6 +69,10 @@ const schemeSchema = new Schema<IScheme>(
       type: Schema.Types.ObjectId,
       ref: 'Category',
       default: null,
+    },
+    applicableProducts: {
+      type: [{ type: Schema.Types.ObjectId, ref: 'Product' }],
+      default: [],
     },
     isActive: {
       type: Boolean,

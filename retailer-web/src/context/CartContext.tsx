@@ -15,6 +15,7 @@ interface CartContextValue {
   showToast: (message: string, tone?: 'success' | 'error') => void;
   refreshCart: () => Promise<void>;
   addToCart: (product: Product, quantity?: number) => Promise<boolean>;
+  setCartItemQuantity: (product: Product, quantity: number, silent?: boolean) => Promise<boolean>;
   updateCartItem: (productId: string, quantity: number) => Promise<void>;
   removeCartItem: (productId: string) => Promise<void>;
   clearCart: () => Promise<void>;
@@ -85,6 +86,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [showToast]
   );
 
+  const setCartItemQuantity = useCallback(
+    async (product: Product, quantity: number, silent = false) => {
+      const qty = Math.max(1, Math.floor(quantity));
+      try {
+        const data = await apiRequest<CartSummary>(`/api/cart/items/${product._id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ quantity: qty }),
+        });
+        setCart(data);
+        if (!silent) {
+          showToast(`Set ${qty} ${product.unit || 'pcs'} of ${product.name} in cart`);
+        }
+        return true;
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Unable to set quantity', 'error');
+        return false;
+      }
+    },
+    [showToast]
+  );
+
   const updateCartItem = useCallback(
     async (productId: string, quantity: number) => {
       try {
@@ -133,6 +155,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         showToast,
         refreshCart,
         addToCart,
+        setCartItemQuantity,
         updateCartItem,
         removeCartItem,
         clearCart,

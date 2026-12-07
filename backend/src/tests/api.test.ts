@@ -685,6 +685,63 @@ describe('ANMOL MOBILE B2B API Integration Tests', () => {
     expect(retailerSchemes.body.data.currentSchemes[0].remainingQty).toBe(30);
     expect(retailerSchemes.body.data.currentSchemes[0].progressPct).toBe(40);
 
+    // Admin attaches product (MOQ 5) to a target scheme; retailer sees product & can add/order ANY qty (e.g. 2)
+    await Product.findByIdAndUpdate(product._id, { minOrderQty: 5 });
+    const prodSchemeRes = await request(app)
+      .post('/api/admin/schemes')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({
+        title: 'Product Linked Target',
+        description: 'Order any quantity of linked product',
+        badge: 'HOT',
+        startDate: new Date(Date.now() - 86400000).toISOString(),
+        endDate: new Date(Date.now() + 7 * 86400000).toISOString(),
+        targetQty: 25,
+        rewardTitle: 'Free Gift',
+        rewardDescription: 'Unlocked at 25 pcs',
+        applicableProducts: [product._id.toString()],
+        isActive: true,
+      });
+    expect(prodSchemeRes.status).toBe(201);
+    expect(prodSchemeRes.body.data.scheme.applicableProducts).toHaveLength(1);
+
+    const linkedSchemesRes = await request(app)
+      .get('/api/catalog/schemes')
+      .set('Authorization', `Bearer ${pending.accessToken}`);
+    expect(linkedSchemesRes.status).toBe(200);
+    const linked = linkedSchemesRes.body.data.currentSchemes.find(
+      (s: { title: string }) => s.title === 'Product Linked Target'
+    );
+    expect(linked).toBeTruthy();
+    expect(linked.applicableProducts).toHaveLength(1);
+    expect(linked.applicableProducts[0]._id).toBe(product._id.toString());
+
+    const { Cart } = await import('../models/Cart');
+    await Cart.deleteMany({ retailer: pending.retailer._id });
+    const flexCartRes = await request(app)
+      .patch(`/api/cart/items/${product._id.toString()}`)
+      .set('Authorization', `Bearer ${pending.accessToken}`)
+      .send({ quantity: 2 });
+    expect(flexCartRes.status).toBe(200);
+    expect(flexCartRes.body.data.items[0].quantity).toBe(2);
+    expect(flexCartRes.body.data.items[0].moqMet).toBe(true);
+    expect(flexCartRes.body.data.items[0].isSchemeProduct).toBe(true);
+
+    const flexOrderRes = await request(app)
+      .post('/api/orders')
+      .set('Authorization', `Bearer ${pending.accessToken}`)
+      .send({ addressId: pending.retailer.defaultAddress, paymentMethod: 'CASH' });
+    expect(flexOrderRes.status).toBe(201);
+
+    const afterFlexRes = await request(app)
+      .get('/api/catalog/schemes')
+      .set('Authorization', `Bearer ${pending.accessToken}`);
+    const linkedAfter = afterFlexRes.body.data.currentSchemes.find(
+      (s: { title: string }) => s.title === 'Product Linked Target'
+    );
+    expect(linkedAfter.achievedQty).toBe(22);
+    expect(linkedAfter.remainingQty).toBe(3);
+
     // Approved retailer downloads valid PDF catalog
     const pdfRes = await request(app)
       .get('/api/catalog/pdf')

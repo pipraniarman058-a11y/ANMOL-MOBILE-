@@ -55,7 +55,7 @@ export function CartPage() {
         <div style={{ display: 'grid', gap: 12, gridColumn: 'span 1' }}>
           {cart.items.map((item) => {
             const p = item.product;
-            const moq = Math.max(1, p.minOrderQty || 1);
+            const moq = item.isSchemeProduct ? 1 : Math.max(1, p.minOrderQty || 1);
             return (
               <div
                 key={p._id}

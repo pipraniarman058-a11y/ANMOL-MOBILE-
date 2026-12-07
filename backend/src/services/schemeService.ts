@@ -17,9 +17,34 @@ export interface RetailerSchemeView {
   rewardTitle: string;
   rewardDescription: string;
   applicableCategory: unknown;
+  applicableProducts: unknown[];
   isActive: boolean;
   bucket: 'CURRENT' | 'HISTORY';
   statusLabel: 'ACTIVE' | 'COMPLETED' | 'EXPIRED' | 'UPCOMING';
+}
+
+/**
+ * Returns a Set of product IDs attached to currently active, unexpired Target Schemes.
+ * Products attached to an active scheme allow flexible quantity selection (>= 1 up to stock).
+ */
+export async function getActiveSchemeProductIdSet(): Promise<Set<string>> {
+  const activeSchemes = await Scheme.find({
+    isActive: true,
+    endDate: { $gte: new Date() },
+    applicableProducts: { $exists: true, $not: { $size: 0 } },
+  })
+    .select('applicableProducts')
+    .lean();
+
+  const ids = new Set<string>();
+  for (const s of activeSchemes) {
+    if (Array.isArray(s.applicableProducts)) {
+      for (const pid of s.applicableProducts) {
+        if (pid) ids.add(pid.toString());
+      }
+    }
+  }
+  return ids;
 }
 
 export async function getRetailerSchemesWithProgress(
@@ -27,6 +52,10 @@ export async function getRetailerSchemesWithProgress(
 ): Promise<{ currentSchemes: RetailerSchemeView[]; schemeHistory: RetailerSchemeView[] }> {
   const schemes = await Scheme.find()
     .populate('applicableCategory', 'name slug')
+    .populate(
+      'applicableProducts',
+      'name sku slug brand images wholesalePrice mrp gstPercent stock minOrderQty unit isActive category'
+    )
     .sort({ endDate: -1, createdAt: -1 });
 
   if (schemes.length === 0) {
@@ -38,8 +67,10 @@ export async function getRetailerSchemesWithProgress(
     orderStatus: { $ne: 'CANCELLED' },
   }).select('items createdAt');
 
-  // Pre-fetch product -> category map when any scheme filters by category
-  const hasCategoryFiltered = schemes.some((s) => Boolean(s.applicableCategory));
+  // Pre-fetch product -> category map when any category-filtered scheme exists without explicit products
+  const hasCategoryFiltered = schemes.some(
+    (s) => Boolean(s.applicableCategory) && (!s.applicableProducts || s.applicableProducts.length === 0)
+  );
   const productCategoryMap = new Map<string, string>();
   if (hasCategoryFiltered) {
     const prodIds = new Set<string>();
@@ -65,12 +96,27 @@ export async function getRetailerSchemesWithProgress(
       ? ((s.applicableCategory as unknown as { _id?: Types.ObjectId })._id || s.applicableCategory).toString()
       : null;
 
+    const rawProducts = Array.isArray(s.applicableProducts) ? s.applicableProducts : [];
+    const visibleProducts = rawProducts.filter(
+      (p) => p && typeof p === 'object' && (p as unknown as { isActive?: boolean }).isActive !== false
+    );
+    const schemeProductIdSet = new Set<string>(
+      rawProducts
+        .map((p) =>
+          ((p as unknown as { _id?: Types.ObjectId })?._id || p)?.toString()
+        )
+        .filter((id): id is string => Boolean(id))
+    );
+
     let achievedQty = 0;
     for (const ord of orders) {
       const ordMs = new Date(ord.createdAt).getTime();
       if (ordMs < startMs || ordMs > endMs) continue;
       for (const item of ord.items) {
-        if (catId && productCategoryMap.get(item.product.toString()) !== catId) {
+        const prodIdStr = item.product.toString();
+        if (schemeProductIdSet.size > 0) {
+          if (!schemeProductIdSet.has(prodIdStr)) continue;
+        } else if (catId && productCategoryMap.get(prodIdStr) !== catId) {
           continue;
         }
         achievedQty += item.quantity;
@@ -106,6 +152,7 @@ export async function getRetailerSchemesWithProgress(
       rewardTitle: s.rewardTitle,
       rewardDescription: s.rewardDescription,
       applicableCategory: s.applicableCategory ?? null,
+      applicableProducts: visibleProducts,
       isActive: s.isActive,
       bucket,
       statusLabel,

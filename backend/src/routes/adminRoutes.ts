@@ -659,6 +659,7 @@ const schemeSchema = z.object({
   rewardTitle: z.string().trim().min(2).max(140),
   rewardDescription: z.string().trim().min(2).max(400),
   applicableCategory: z.string().regex(/^[0-9a-fA-F]{24}$/).nullable().optional(),
+  applicableProducts: z.array(z.string().regex(/^[0-9a-fA-F]{24}$/)).optional().default([]),
   isActive: z.boolean().default(true),
 });
 
@@ -666,6 +667,7 @@ router.get('/schemes', async (_req: AuthenticatedRequest, res: Response, next: N
   try {
     const schemes = await Scheme.find()
       .populate('applicableCategory', 'name slug')
+      .populate('applicableProducts', 'name sku brand images wholesalePrice mrp stock unit isActive')
       .sort({ createdAt: -1 });
     res.json({ success: true, data: { schemes } });
   } catch (err) {
@@ -683,11 +685,16 @@ router.post(
         startDate: new Date(req.body.startDate),
         endDate: new Date(req.body.endDate),
         applicableCategory: req.body.applicableCategory || null,
+        applicableProducts: req.body.applicableProducts || [],
         createdBy: req.admin!._id,
       });
-      const populated = await scheme.populate('applicableCategory', 'name slug');
-      emitSchemeUpdated(populated.toObject());
-      res.status(201).json({ success: true, data: { scheme: populated } });
+      await scheme.populate('applicableCategory', 'name slug');
+      await scheme.populate(
+        'applicableProducts',
+        'name sku brand images wholesalePrice mrp stock unit isActive'
+      );
+      emitSchemeUpdated(scheme.toObject());
+      res.status(201).json({ success: true, data: { scheme } });
     } catch (err) {
       next(err);
     }
@@ -706,7 +713,9 @@ const updateSchemeHandler = async (
     const scheme = await Scheme.findByIdAndUpdate(req.params.id, updates, {
       new: true,
       runValidators: true,
-    }).populate('applicableCategory', 'name slug');
+    })
+      .populate('applicableCategory', 'name slug')
+      .populate('applicableProducts', 'name sku brand images wholesalePrice mrp stock unit isActive');
     if (!scheme) {
       throw new AppError('Scheme not found', 404, 'SCHEME_NOT_FOUND');
     }

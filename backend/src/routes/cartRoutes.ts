@@ -8,6 +8,7 @@ import {
 import { validateBody } from '../middleware/validate';
 import { Cart } from '../models/Cart';
 import { Product } from '../models/Product';
+import { getActiveSchemeProductIdSet } from '../services/schemeService';
 import { AppError } from '../utils/errors';
 
 const router = Router();
@@ -45,6 +46,8 @@ async function buildCartResponse(retailerId: string) {
   let totalUnits = 0;
   let hasIssues = false;
 
+  const schemeProductIds = await getActiveSchemeProductIdSet();
+
   const formattedItems = cart.items
     .filter((entry) => Boolean(entry.product))
     .map((entry) => {
@@ -53,7 +56,9 @@ async function buildCartResponse(retailerId: string) {
       const lineGst = 0;
       const lineTotal = lineSubtotal;
 
-      const moqMet = entry.quantity >= product.minOrderQty;
+      const isSchemeProduct = schemeProductIds.has(product._id.toString());
+      const effectiveMinQty = isSchemeProduct ? 1 : product.minOrderQty;
+      const moqMet = entry.quantity >= effectiveMinQty;
       const inStock = product.stock >= entry.quantity && product.isActive;
       if (!moqMet || !inStock) hasIssues = true;
 
@@ -68,6 +73,7 @@ async function buildCartResponse(retailerId: string) {
         lineTotal,
         moqMet,
         inStock,
+        isSchemeProduct,
       };
     });
 
@@ -115,10 +121,12 @@ router.post(
 
       const existingIdx = cart.items.findIndex((i) => i.product.toString() === productId);
       const nextQty = existingIdx >= 0 ? cart.items[existingIdx].quantity + quantity : quantity;
+      const schemeProductIds = await getActiveSchemeProductIdSet();
+      const effectiveMinQty = schemeProductIds.has(product._id.toString()) ? 1 : product.minOrderQty;
 
-      if (nextQty < product.minOrderQty) {
+      if (nextQty < effectiveMinQty) {
         throw new AppError(
-          `Minimum order quantity for ${product.name} is ${product.minOrderQty} ${product.unit}`,
+          `Minimum order quantity for ${product.name} is ${effectiveMinQty} ${product.unit}`,
           400,
           'MOQ_NOT_MET'
         );
@@ -154,9 +162,14 @@ router.patch(
       const { productId } = req.params;
       const { quantity } = req.body;
 
-      const cart = await Cart.findOne({ retailer: req.retailer!._id });
+      let cart = await Cart.findOne({ retailer: req.retailer!._id });
       if (!cart) {
-        throw new AppError('Cart not found', 404, 'CART_NOT_FOUND');
+        if (quantity === 0) {
+          const cartData = await buildCartResponse(req.retailer!._id.toString());
+          res.json({ success: true, data: cartData });
+          return;
+        }
+        cart = new Cart({ retailer: req.retailer!._id, items: [] });
       }
 
       if (quantity === 0) {
@@ -172,9 +185,12 @@ router.patch(
         throw new AppError('Product not found or inactive', 404, 'PRODUCT_NOT_FOUND');
       }
 
-      if (quantity < product.minOrderQty) {
+      const schemeProductIds = await getActiveSchemeProductIdSet();
+      const effectiveMinQty = schemeProductIds.has(product._id.toString()) ? 1 : product.minOrderQty;
+
+      if (quantity < effectiveMinQty) {
         throw new AppError(
-          `Minimum order quantity is ${product.minOrderQty} ${product.unit}`,
+          `Minimum order quantity is ${effectiveMinQty} ${product.unit}`,
           400,
           'MOQ_NOT_MET'
         );

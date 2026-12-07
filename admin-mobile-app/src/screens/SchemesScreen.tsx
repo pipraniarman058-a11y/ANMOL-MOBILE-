@@ -18,6 +18,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest, getMemoryCache, setMemoryCache } from '../api/client';
 import { COLORS } from '../theme/colors';
+import { Product } from '../types';
 
 interface AdminScheme {
   _id: string;
@@ -29,16 +30,24 @@ interface AdminScheme {
   targetQty: number;
   rewardTitle: string;
   rewardDescription: string;
+  applicableProducts?: Product[];
   isActive: boolean;
 }
 
+interface CachedSchemesState {
+  schemes: AdminScheme[];
+  products: Product[];
+}
+
 export function SchemesScreen() {
-  const initialCache = getMemoryCache<AdminScheme[]>('schemes_list');
-  const [schemes, setSchemes] = useState<AdminScheme[]>(initialCache ?? []);
+  const initialCache = getMemoryCache<CachedSchemesState>('schemes_data');
+  const [schemes, setSchemes] = useState<AdminScheme[]>(initialCache?.schemes ?? []);
+  const [products, setProducts] = useState<Product[]>(initialCache?.products ?? []);
   const [loading, setLoading] = useState(!initialCache);
   const [refreshing, setRefreshing] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminScheme | null>(null);
+  const [productSearch, setProductSearch] = useState('');
   const [form, setForm] = useState({
     title: '',
     description: '',
@@ -48,15 +57,17 @@ export function SchemesScreen() {
     targetQty: '100',
     rewardTitle: '',
     rewardDescription: '',
+    applicableProducts: [] as string[],
     isActive: true,
   });
   const [saving, setSaving] = useState(false);
   const lastFetchedRef = useRef(0);
 
   const loadSchemes = useCallback(async (force = false) => {
-    const cached = getMemoryCache<AdminScheme[]>('schemes_list');
+    const cached = getMemoryCache<CachedSchemesState>('schemes_data');
     if (cached) {
-      setSchemes(cached);
+      setSchemes(cached.schemes);
+      setProducts(cached.products);
       setLoading(false);
     }
     if (!force && cached && Date.now() - lastFetchedRef.current < 15_000) {
@@ -64,9 +75,16 @@ export function SchemesScreen() {
       return;
     }
     try {
-      const res = await apiRequest<{ schemes: AdminScheme[] }>('/api/admin/schemes');
-      setSchemes(res.schemes);
-      setMemoryCache('schemes_list', res.schemes);
+      const [schRes, prodRes] = await Promise.all([
+        apiRequest<{ schemes: AdminScheme[] }>('/api/admin/schemes'),
+        apiRequest<{ products: Product[] }>('/api/admin/products?limit=200'),
+      ]);
+      setSchemes(schRes.schemes);
+      setProducts(prodRes.products);
+      setMemoryCache<CachedSchemesState>('schemes_data', {
+        schemes: schRes.schemes,
+        products: prodRes.products,
+      });
       lastFetchedRef.current = Date.now();
     } catch (err) {
       if (!cached) {
@@ -86,6 +104,7 @@ export function SchemesScreen() {
 
   function openAdd() {
     setEditing(null);
+    setProductSearch('');
     setForm({
       title: '',
       description: '',
@@ -95,6 +114,7 @@ export function SchemesScreen() {
       targetQty: '100',
       rewardTitle: '',
       rewardDescription: '',
+      applicableProducts: [],
       isActive: true,
     });
     setModalOpen(true);
@@ -102,6 +122,7 @@ export function SchemesScreen() {
 
   function openEdit(s: AdminScheme) {
     setEditing(s);
+    setProductSearch('');
     setForm({
       title: s.title,
       description: s.description,
@@ -111,9 +132,21 @@ export function SchemesScreen() {
       targetQty: String(s.targetQty),
       rewardTitle: s.rewardTitle,
       rewardDescription: s.rewardDescription,
+      applicableProducts: Array.isArray(s.applicableProducts)
+        ? s.applicableProducts.map((p) => p._id)
+        : [],
       isActive: s.isActive,
     });
     setModalOpen(true);
+  }
+
+  function toggleProduct(id: string) {
+    setForm((f) => ({
+      ...f,
+      applicableProducts: f.applicableProducts.includes(id)
+        ? f.applicableProducts.filter((pid) => pid !== id)
+        : [...f.applicableProducts, id],
+    }));
   }
 
   async function saveScheme() {
@@ -211,6 +244,11 @@ export function SchemesScreen() {
                 Target: {item.targetQty} pcs • {item.startDate.slice(0, 10)} → {item.endDate.slice(0, 10)}
               </Text>
               <Text style={styles.reward}>Reward: {item.rewardTitle}</Text>
+              {Array.isArray(item.applicableProducts) && item.applicableProducts.length > 0 && (
+                <Text style={styles.meta}>
+                  Products: {item.applicableProducts.map((p) => p.name).join(', ')}
+                </Text>
+              )}
               <View style={styles.actions}>
                 <TouchableOpacity style={[styles.btn, { backgroundColor: COLORS.navy }]} onPress={() => openEdit(item)}>
                   <Text style={styles.btnText}>Edit</Text>
@@ -248,6 +286,61 @@ export function SchemesScreen() {
             <TextInput style={styles.input} value={form.rewardDescription} onChangeText={(v) => setForm((f) => ({ ...f, rewardDescription: v }))} />
             <Text style={styles.label}>Description</Text>
             <TextInput style={styles.input} value={form.description} onChangeText={(v) => setForm((f) => ({ ...f, description: v }))} />
+
+            <Text style={styles.label}>
+              Target Scheme Products ({form.applicableProducts.length} selected)
+            </Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Search product name or SKU..."
+              value={productSearch}
+              onChangeText={setProductSearch}
+            />
+            <ScrollView
+              nestedScrollEnabled
+              style={{ maxHeight: 160, borderWidth: 1, borderColor: COLORS.border, borderRadius: 9, padding: 6 }}
+            >
+              {products
+                .filter((p) => {
+                  const q = productSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+                })
+                .map((p) => {
+                  const selected = form.applicableProducts.includes(p._id);
+                  return (
+                    <TouchableOpacity
+                      key={p._id}
+                      onPress={() => toggleProduct(p._id)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        paddingVertical: 8,
+                        paddingHorizontal: 8,
+                        borderRadius: 7,
+                        backgroundColor: selected ? '#EFF6FF' : 'transparent',
+                        marginBottom: 4,
+                      }}
+                    >
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '700', color: COLORS.navy }} numberOfLines={1}>
+                          {p.name}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: COLORS.textMuted }}>
+                          {p.sku} • ₹{p.wholesalePrice}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={selected ? 'checkbox' : 'square-outline'}
+                        size={20}
+                        color={selected ? COLORS.orange : COLORS.textMuted}
+                      />
+                    </TouchableOpacity>
+                  );
+                })}
+            </ScrollView>
+
             <View style={styles.rowBetween}>
               <Text style={styles.label}>Active Scheme</Text>
               <Switch value={form.isActive} onValueChange={(v) => setForm((f) => ({ ...f, isActive: v }))} />

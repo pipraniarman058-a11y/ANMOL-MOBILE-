@@ -77,7 +77,7 @@ export function CartScreen({ navigation }: { navigation: any }) {
                     ₹{item.product.wholesalePrice} / {item.product.unit}
                   </Text>
                   <Text style={styles.moqNote}>
-                    MOQ: {item.product.minOrderQty} • Line Subtotal: ₹{item.lineSubtotal.toLocaleString('en-IN')}
+                    {item.isSchemeProduct ? 'Scheme Qty: Any (Min 1)' : `MOQ: ${item.product.minOrderQty}`} • Line Subtotal: ₹{item.lineSubtotal.toLocaleString('en-IN')}
                   </Text>
                 </View>
 
@@ -89,7 +89,11 @@ export function CartScreen({ navigation }: { navigation: any }) {
                     <TouchableOpacity
                       style={styles.stepBtn}
                       onPress={() =>
-                        changeQty(item.product._id, item.quantity - 1, item.product.minOrderQty)
+                        changeQty(
+                          item.product._id,
+                          item.quantity - 1,
+                          item.isSchemeProduct ? 1 : item.product.minOrderQty
+                        )
                       }
                     >
                       <Ionicons name="remove" size={15} color={COLORS.navy} />
@@ -98,7 +102,11 @@ export function CartScreen({ navigation }: { navigation: any }) {
                     <TouchableOpacity
                       style={styles.stepBtn}
                       onPress={() =>
-                        changeQty(item.product._id, item.quantity + 1, item.product.minOrderQty)
+                        changeQty(
+                          item.product._id,
+                          item.quantity + 1,
+                          item.isSchemeProduct ? 1 : item.product.minOrderQty
+                        )
                       }
                     >
                       <Ionicons name="add" size={15} color={COLORS.navy} />

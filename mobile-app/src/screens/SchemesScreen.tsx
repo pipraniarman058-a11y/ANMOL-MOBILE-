@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -7,15 +7,254 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
+  TextInput,
+  Alert,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { apiRequest } from '../api/client';
-import { RetailerScheme } from '../types';
+import { Product, RetailerScheme } from '../types';
 import { COLORS } from '../theme/colors';
+import { useCart } from '../context/CartContext';
+import { SmartImage } from '../components/SmartImage';
+
+function SchemeProductCard({
+  scheme,
+  product,
+  navigation,
+}: {
+  scheme: RetailerScheme;
+  product: Product;
+  navigation: any;
+}) {
+  const { cart, updateQuantity } = useCart();
+  const cartItem = cart.items.find((i) => i.product._id === product._id);
+  const inCartQty = cartItem?.quantity || 0;
+  const maxStock = Math.max(0, product.stock || 0);
+
+  const [rawQty, setRawQty] = useState<string>(() =>
+    String(inCartQty > 0 ? inCartQty : Math.min(Math.max(1, maxStock), 1))
+  );
+  const [syncing, setSyncing] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (inCartQty > 0) {
+      setRawQty(String(inCartQty));
+    }
+  }, [inCartQty]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  const parsed = Number.parseInt(rawQty, 10);
+  const selectedQty =
+    Number.isFinite(parsed) && parsed >= 1
+      ? maxStock > 0
+        ? Math.min(parsed, maxStock)
+        : parsed
+      : 1;
+
+  const lineTotal = selectedQty * (product.wholesalePrice || 0);
+  const projectedAchieved = scheme.achievedQty + selectedQty;
+  const projectedPct = Math.min(
+    100,
+    Math.round((projectedAchieved / Math.max(1, scheme.targetQty)) * 100)
+  );
+  const willComplete = projectedAchieved >= scheme.targetQty;
+  const fillRemainingQty =
+    scheme.remainingQty > 0 && maxStock > 0 ? Math.min(maxStock, scheme.remainingQty) : 0;
+
+  async function commitQty(nextQty: number, autoOnly = false) {
+    if (maxStock <= 0) {
+      Alert.alert('Out of Stock', `${product.name} is currently out of stock.`);
+      return;
+    }
+    const clamped = Math.min(maxStock, Math.max(1, Math.floor(nextQty)));
+    setRawQty(String(clamped));
+    if (autoOnly && inCartQty === 0) return;
+    setSyncing(true);
+    try {
+      await updateQuantity(product._id, clamped);
+      if (!autoOnly) {
+        Alert.alert(
+          'Cart Updated',
+          `${clamped} ${product.unit || 'pcs'} of ${product.name} added to cart.`
+        );
+      }
+    } catch (err) {
+      if (!autoOnly) {
+        Alert.alert('Error', err instanceof Error ? err.message : 'Unable to update cart');
+      }
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  function stepQty(delta: number) {
+    if (maxStock <= 0) return;
+    const next = Math.min(maxStock, Math.max(1, selectedQty + delta));
+    setRawQty(String(next));
+    if (inCartQty > 0) {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        commitQty(next, true);
+      }, 320);
+    }
+  }
+
+  function handleChangeText(val: string) {
+    const cleaned = val.replace(/[^0-9]/g, '');
+    setRawQty(cleaned);
+    const num = Number.parseInt(cleaned, 10);
+    if (inCartQty > 0 && Number.isFinite(num) && num >= 1 && maxStock > 0) {
+      const clamped = Math.min(maxStock, num);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        commitQty(clamped, true);
+      }, 450);
+    }
+  }
+
+  return (
+    <View style={styles.schemeProdCard}>
+      <TouchableOpacity
+        style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}
+        onPress={() => navigation.navigate('ProductDetail', { productId: product._id })}
+      >
+        <SmartImage src={product.images?.[0]?.url} widthHint={240} style={styles.prodThumb} />
+        <View style={{ flex: 1 }}>
+          <View style={styles.rowBetween}>
+            <Text style={styles.prodName} numberOfLines={2}>
+              {product.name}
+            </Text>
+            <View style={styles.anyQtyBadge}>
+              <Text style={styles.anyQtyText}>Any Qty</Text>
+            </View>
+          </View>
+          <Text style={styles.prodMeta}>
+            {product.sku} • {maxStock > 0 ? `${maxStock} ${product.unit || 'pcs'} left` : 'Out of Stock'}
+          </Text>
+          <Text style={styles.prodPrice}>
+            ₹{(product.wholesalePrice || 0).toLocaleString('en-IN')} / {product.unit || 'pc'}
+          </Text>
+        </View>
+      </TouchableOpacity>
+
+      <View style={styles.qtyRow}>
+        <View style={styles.stepper}>
+          <TouchableOpacity
+            disabled={maxStock <= 0 || selectedQty <= 1}
+            style={styles.stepBtn}
+            onPress={() => stepQty(-1)}
+          >
+            <Ionicons name="remove" size={16} color={COLORS.navy} />
+          </TouchableOpacity>
+          <TextInput
+            style={styles.qtyInput}
+            keyboardType="number-pad"
+            editable={maxStock > 0}
+            value={rawQty}
+            onChangeText={handleChangeText}
+            onBlur={() => {
+              if (!rawQty || Number.parseInt(rawQty, 10) < 1) {
+                setRawQty(String(selectedQty));
+              }
+            }}
+          />
+          <TouchableOpacity
+            disabled={maxStock <= 0 || selectedQty >= maxStock}
+            style={styles.stepBtn}
+            onPress={() => stepQty(1)}
+          >
+            <Ionicons name="add" size={16} color={COLORS.navy} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={{ alignItems: 'flex-end' }}>
+          <Text style={styles.autoTotalLabel}>Auto Total</Text>
+          <Text style={styles.autoTotalVal}>₹{lineTotal.toLocaleString('en-IN')}</Text>
+        </View>
+      </View>
+
+      {maxStock > 0 && (
+        <View style={styles.presetRow}>
+          {[5, 10].map((inc) => (
+            <TouchableOpacity key={inc} style={styles.presetChip} onPress={() => stepQty(inc)}>
+              <Text style={styles.presetText}>+{inc}</Text>
+            </TouchableOpacity>
+          ))}
+          {fillRemainingQty > 0 && (
+            <TouchableOpacity
+              style={[styles.presetChip, { borderColor: COLORS.orange, backgroundColor: '#FFF7ED' }]}
+              onPress={() => commitQty(fillRemainingQty, false)}
+            >
+              <Text style={[styles.presetText, { color: COLORS.orangeDark }]}>
+                Auto Fill ({fillRemainingQty})
+              </Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
+      <View style={{ gap: 4 }}>
+        <View style={styles.rowBetween}>
+          <Text style={[styles.previewText, willComplete && { color: COLORS.success }]}>
+            Auto Target Preview: {projectedAchieved} / {scheme.targetQty} ({projectedPct}%)
+          </Text>
+          {willComplete && (
+            <Text style={{ fontSize: 11, fontWeight: '800', color: COLORS.success }}>
+              Reward Ready!
+            </Text>
+          )}
+        </View>
+        <View style={styles.previewBarBg}>
+          <View
+            style={[
+              styles.previewBarFill,
+              {
+                width: `${projectedPct}%`,
+                backgroundColor: willComplete ? COLORS.success : COLORS.orange,
+              },
+            ]}
+          />
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TouchableOpacity
+          disabled={maxStock <= 0 || syncing}
+          style={[styles.addProdBtn, maxStock <= 0 && { opacity: 0.45 }]}
+          onPress={() => commitQty(selectedQty, false)}
+        >
+          <Ionicons name="cart-outline" size={16} color={COLORS.white} />
+          <Text style={styles.addProdBtnText}>
+            {syncing
+              ? 'Updating...'
+              : inCartQty > 0
+              ? `Update Cart (${selectedQty})`
+              : `Add ${selectedQty} ${product.unit || 'pcs'} to Cart`}
+          </Text>
+        </TouchableOpacity>
+        {inCartQty > 0 && (
+          <TouchableOpacity
+            style={styles.goCartBtn}
+            onPress={() => navigation.navigate('Cart')}
+          >
+            <Text style={styles.goCartBtnText}>Cart ({inCartQty}) →</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
+  );
+}
 
 export function SchemesScreen({ navigation }: { navigation: any }) {
+  const { fetchCart } = useCart();
   const [currentSchemes, setCurrentSchemes] = useState<RetailerScheme[]>([]);
   const [schemeHistory, setSchemeHistory] = useState<RetailerScheme[]>([]);
   const [tab, setTab] = useState<'CURRENT' | 'HISTORY'>('CURRENT');
@@ -24,17 +263,20 @@ export function SchemesScreen({ navigation }: { navigation: any }) {
 
   const loadSchemes = useCallback(async () => {
     try {
-      const res = await apiRequest<{
-        currentSchemes: RetailerScheme[];
-        schemeHistory: RetailerScheme[];
-      }>('/api/catalog/schemes');
+      const [res] = await Promise.all([
+        apiRequest<{
+          currentSchemes: RetailerScheme[];
+          schemeHistory: RetailerScheme[];
+        }>('/api/catalog/schemes'),
+        fetchCart().catch(() => undefined),
+      ]);
       setCurrentSchemes(res.currentSchemes);
       setSchemeHistory(res.schemeHistory);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [fetchCart]);
 
   useFocusEffect(
     useCallback(() => {
@@ -194,18 +436,38 @@ export function SchemesScreen({ navigation }: { navigation: any }) {
                 <View style={styles.rewardDetailCard}>
                   <Text style={styles.rewardDetailTitle}>Reward Details</Text>
                   <Text style={styles.rewardDetailDesc}>{s.rewardDescription}</Text>
-                  {tab === 'CURRENT' && (
-                    <TouchableOpacity
-                      style={styles.shopBtn}
-                      onPress={() =>
-                        navigation.navigate('ProductList', {
-                          categorySlug: s.applicableCategory?.slug,
-                        })
-                      }
-                    >
-                      <Text style={styles.shopBtnText}>Order Eligible Products →</Text>
-                    </TouchableOpacity>
-                  )}
+
+                  {tab === 'CURRENT' &&
+                    Array.isArray(s.applicableProducts) &&
+                    s.applicableProducts.length > 0 && (
+                      <View style={{ gap: 10, marginTop: 6 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '800', color: COLORS.navy }}>
+                          Scheme Products (Select Any Quantity)
+                        </Text>
+                        {s.applicableProducts.map((prod) => (
+                          <SchemeProductCard
+                            key={prod._id}
+                            scheme={s}
+                            product={prod}
+                            navigation={navigation}
+                          />
+                        ))}
+                      </View>
+                    )}
+
+                  {tab === 'CURRENT' &&
+                    (!s.applicableProducts || s.applicableProducts.length === 0) && (
+                      <TouchableOpacity
+                        style={styles.shopBtn}
+                        onPress={() =>
+                          navigation.navigate('ProductList', {
+                            categorySlug: s.applicableCategory?.slug,
+                          })
+                        }
+                      >
+                        <Text style={styles.shopBtnText}>Order Eligible Products →</Text>
+                      </TouchableOpacity>
+                    )}
                 </View>
               </View>
             ))
@@ -310,7 +572,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 16,
   },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6 },
   yourProgressLabel: { color: 'rgba(255,255,255,0.8)', fontSize: 11, fontWeight: '800' },
   progressBig: { color: COLORS.white, fontSize: 28, fontWeight: '900', marginTop: 2 },
   progressTargetSub: { color: 'rgba(255,255,255,0.75)', fontSize: 17, fontWeight: '700' },
@@ -371,4 +633,99 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   shopBtnText: { color: COLORS.white, fontWeight: '800', fontSize: 13 },
+  schemeProdCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    padding: 12,
+    gap: 10,
+  },
+  prodThumb: {
+    width: 58,
+    height: 58,
+    borderRadius: 10,
+    backgroundColor: '#E2E8F0',
+  },
+  prodName: { fontSize: 14, fontWeight: '800', color: COLORS.navy, flex: 1 },
+  anyQtyBadge: {
+    backgroundColor: '#ECFDF5',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  anyQtyText: { fontSize: 10, fontWeight: '800', color: '#047857' },
+  prodMeta: { fontSize: 11, color: COLORS.textMuted, marginTop: 2 },
+  prodPrice: { fontSize: 14, fontWeight: '900', color: COLORS.navy, marginTop: 2 },
+  qtyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: COLORS.white,
+    borderRadius: 10,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
+  stepBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  qtyInput: {
+    width: 52,
+    height: 32,
+    textAlign: 'center',
+    fontWeight: '800',
+    fontSize: 13,
+    color: COLORS.navy,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: '#E2E8F0',
+    padding: 0,
+  },
+  autoTotalLabel: { fontSize: 10, color: COLORS.textMuted, fontWeight: '700' },
+  autoTotalVal: { fontSize: 15, fontWeight: '900', color: COLORS.navy },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  presetChip: {
+    backgroundColor: COLORS.white,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  presetText: { fontSize: 11, fontWeight: '700', color: COLORS.navy },
+  previewText: { fontSize: 11, fontWeight: '700', color: COLORS.textMuted },
+  previewBarBg: {
+    height: 5,
+    borderRadius: 4,
+    backgroundColor: '#E2E8F0',
+    overflow: 'hidden',
+  },
+  previewBarFill: { height: '100%', borderRadius: 4 },
+  addProdBtn: {
+    flex: 1,
+    backgroundColor: COLORS.orange,
+    borderRadius: 10,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  addProdBtnText: { color: COLORS.white, fontWeight: '800', fontSize: 12 },
+  goCartBtn: {
+    backgroundColor: COLORS.navy,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goCartBtnText: { color: COLORS.white, fontWeight: '800', fontSize: 12 },
 });

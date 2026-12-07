@@ -8,6 +8,7 @@ import { Payment } from '../models/Payment';
 import { AppError } from '../utils/errors';
 import { generateOrderNumber, generateReceiptNumber } from '../utils/generators';
 import { debitCreditForOrder, reverseCreditForCancelledOrder } from './creditService';
+import { getActiveSchemeProductIdSet } from './schemeService';
 import { getRazorpayClient, verifyRazorpayPaymentSignature } from '../config/razorpay';
 import { isRazorpayConfigured, env } from '../config/env';
 import { emitProductUpdated } from '../config/socket';
@@ -46,6 +47,7 @@ export async function computeCartOrItemsSummary(
   });
 
   const productMap = new Map(products.map((p) => [p._id.toString(), p]));
+  const schemeProductIds = await getActiveSchemeProductIdSet();
   const orderItems: IOrderItem[] = [];
   let subtotal = 0;
   let gstAmount = 0;
@@ -60,12 +62,13 @@ export async function computeCartOrItemsSummary(
       );
     }
 
-    if (reqItem.quantity < product.minOrderQty) {
+    const effectiveMinQty = schemeProductIds.has(product._id.toString()) ? 1 : product.minOrderQty;
+    if (reqItem.quantity < effectiveMinQty) {
       throw new AppError(
-        `Minimum order quantity for "${product.name}" is ${product.minOrderQty} ${product.unit}`,
+        `Minimum order quantity for "${product.name}" is ${effectiveMinQty} ${product.unit}`,
         400,
         'MOQ_NOT_MET',
-        { productId: product._id.toString(), minOrderQty: product.minOrderQty }
+        { productId: product._id.toString(), minOrderQty: effectiveMinQty }
       );
     }
 

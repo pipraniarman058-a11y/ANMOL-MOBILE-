@@ -68,6 +68,7 @@ export interface CartItem {
   lineTotal: number;
   moqMet: boolean;
   inStock: boolean;
+  isSchemeProduct?: boolean;
 }
 
 export interface CartSummary {
@@ -189,6 +190,7 @@ export interface RetailerScheme {
   rewardTitle: string;
   rewardDescription: string;
   applicableCategory?: { _id: string; name: string; slug: string } | null;
+  applicableProducts?: Product[];
   isActive: boolean;
   bucket: 'CURRENT' | 'HISTORY';
   statusLabel: 'ACTIVE' | 'COMPLETED' | 'EXPIRED' | 'UPCOMING';
